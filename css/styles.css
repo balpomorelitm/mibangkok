@@ -1305,6 +1305,18 @@ h1, h2, h3 {
     transform: scale(1.08);
 }
 
+.dish-img-broken {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #2D1810 0%, #4A2520 100%);
+    font-size: 3rem;
+}
+
+.dish-img-broken::after {
+    content: '🍜';
+}
+
 .dish-spice {
     position: absolute;
     top: 0.5rem;
@@ -1614,6 +1626,20 @@ h1, h2, h3 {
     background: var(--color-accent);
     border-color: var(--color-accent);
     color: #fff;
+}
+
+.lang-toggle {
+    background: rgba(212, 98, 43, 0.15);
+    border-color: rgba(212, 98, 43, 0.4);
+    color: var(--color-accent);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+}
+
+.lang-toggle:hover {
+    background: rgba(212, 98, 43, 0.3);
+    color: #fff;
+    border-color: var(--color-accent);
 }
 
 @keyframes spin {

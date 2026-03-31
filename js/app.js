@@ -110,8 +110,8 @@ function initMap() {
                 <div class="popup-card-body">
                     <div class="popup-card-title">${spot.name}</div>
                     <div class="popup-card-category" style="color:${color}">${spot.category}</div>
-                    <div class="popup-card-tagline">${spot.tagline}</div>
-                    <button class="popup-btn">See Details →</button>
+                    <div class="popup-card-tagline">${(currentLang === 'es' && spot.tagline_es) ? spot.tagline_es : spot.tagline}</div>
+                    <button class="popup-btn">${currentLang === 'es' ? 'Ver Detalles →' : 'See Details →'}</button>
                 </div>
             </div>
         `;
@@ -228,7 +228,7 @@ function renderFilters() {
     if (!container) return;
 
     const categories = ['all', ...new Set(spots.map(s => s.category)), 'Saved'];
-    const labels = {
+    const labelsEN = {
         'all': 'All',
         'Nightlife': 'Nightlife',
         'Relax': 'Relax',
@@ -238,6 +238,17 @@ function renderFilters() {
         'Rooftops': 'Rooftops',
         'Saved': '♥ Saved'
     };
+    const labelsES = {
+        'all': 'Todos',
+        'Nightlife': 'Vida Nocturna',
+        'Relax': 'Relax',
+        'Parks': 'Parques',
+        'Classics': 'Clásicos',
+        'Food': 'Comida y Mercados',
+        'Rooftops': 'Azoteas',
+        'Saved': '♥ Guardados'
+    };
+    const labels = currentLang === 'es' ? labelsES : labelsEN;
 
     container.innerHTML = '';
     categories.forEach(cat => {
@@ -279,7 +290,8 @@ function renderCards() {
     });
 
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="empty-state"><p>No spots found.</p></div>`;
+        const noResults = currentLang === 'es' ? 'No se encontraron sitios.' : 'No spots found.';
+        grid.innerHTML = `<div class="empty-state"><p>${noResults}</p></div>`;
         return;
     }
 
@@ -293,22 +305,27 @@ function renderCards() {
             ? `<span class="card-distance">${spot._distance.toFixed(1)} km</span>`
             : '';
 
+        const mustDoLabel = currentLang === 'es' ? '★ Imprescindible' : '★ Must Do';
+        const saveLabel = isSaved
+            ? (currentLang === 'es' ? '♥ Guardado' : '♥ Saved')
+            : (currentLang === 'es' ? '♡ Guardar' : '♡ Save');
+
         card.innerHTML = `
             <div class="card-image-wrapper">
                 <img class="card-image" src="${spot.image}" alt="${spot.name}" loading="lazy">
                 <div class="card-image-overlay"></div>
-                ${spot.mustDo ? '<div class="card-badge"><span class="badge-must-do">★ Must Do</span></div>' : ''}
+                ${spot.mustDo ? `<div class="card-badge"><span class="badge-must-do">${mustDoLabel}</span></div>` : ''}
             </div>
             <div class="card-body">
                 <div>
                     <div class="card-category">${spot.category}</div>
                     <h3 class="card-title">${spot.name}</h3>
-                    <p class="card-desc">${spot.description}</p>
+                    <p class="card-desc">${(currentLang === 'es' && spot.description_es) ? spot.description_es : spot.description}</p>
                 </div>
                 <div class="card-footer">
                     <span class="card-location">📍 ${spot.location} ${distanceHtml}</span>
                     <button class="save-btn ${isSaved ? 'saved' : ''}" onclick="toggleSave(event, ${spot.id})">
-                        ${isSaved ? '♥ Saved' : '♡ Save'}
+                        ${saveLabel}
                     </button>
                 </div>
             </div>
@@ -595,14 +612,17 @@ function openModal(id) {
         : '';
 
     const isSaved = savedSpots.has(spot.id);
+    const addLabel = currentLang === 'es' ? '♡ Añadir al Itinerario' : '♡ Add to Itinerary';
+    const savedLabel = currentLang === 'es' ? '♥ Guardado en Itinerario' : '♥ Saved to Itinerary';
     const saveBtn = `<button class="modal-save-btn ${isSaved ? 'saved' : ''}" onclick="toggleSaveFromModal(${spot.id})">
-        ${isSaved ? '♥ Saved to Itinerary' : '♡ Add to Itinerary'}
+        ${isSaved ? savedLabel : addLabel}
     </button>`;
 
     // Nearby spots
     const nearby = getNearbySpots(spot);
     let nearbyHtml = '';
     if (nearby.length > 0) {
+        const nearbyTitle = currentLang === 'es' ? '📍 Cerca (< 15 min)' : '📍 Nearby (< 15 min)';
         const nearbyCards = nearby.map(ns => {
             const color = categoryColors[ns.category]?.hex || '#888';
             return `<div class="nearby-card" onclick="openModal(${ns.id})">
@@ -617,10 +637,16 @@ function openModal(id) {
 
         nearbyHtml = `
             <div class="modal-nearby">
-                <h4>📍 Nearby (< 15 min)</h4>
+                <h4>${nearbyTitle}</h4>
                 <div class="nearby-scroll">${nearbyCards}</div>
             </div>`;
     }
+
+    const expLabel = currentLang === 'es' ? 'La Experiencia' : 'The Experience';
+    const tipLabel = currentLang === 'es' ? '⚡ Consejo Insider' : '⚡ Insider Tip';
+    const locLabel = currentLang === 'es' ? 'Ubicación' : 'Location';
+    const gmapsLabel = currentLang === 'es' ? 'Abrir en Google Maps ↗' : 'Open in Google Maps ↗';
+    const detailsLabel = currentLang === 'es' ? 'Ver Detalles →' : 'See Details →';
 
     body.innerHTML = `
         <button class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
@@ -639,25 +665,25 @@ function openModal(id) {
         </div>
         <div class="modal-details">
             ${saveBtn}
-            <p class="modal-tagline">"${spot.tagline}"</p>
+            <p class="modal-tagline">"${(currentLang === 'es' && spot.tagline_es) ? spot.tagline_es : spot.tagline}"</p>
             <div class="modal-grid">
                 <div class="modal-info">
-                    <h4>The Experience</h4>
-                    <p>${spot.description}</p>
+                    <h4>${expLabel}</h4>
+                    <p>${(currentLang === 'es' && spot.description_es) ? spot.description_es : spot.description}</p>
                     <div class="modal-vibe-tags">${vibes}</div>
                 </div>
                 <div class="modal-tip">
-                    <h4>⚡ Insider Tip</h4>
-                    <p>${spot.insiderTip}</p>
+                    <h4>${tipLabel}</h4>
+                    <p>${(currentLang === 'es' && spot.insiderTip_es) ? spot.insiderTip_es : spot.insiderTip}</p>
                 </div>
             </div>
             <div class="modal-location-bar">
                 <div class="modal-location-text">
-                    <h4>Location</h4>
+                    <h4>${locLabel}</h4>
                     <p>📍 ${spot.location}</p>
                 </div>
                 <a href="${spot.mapLink}" target="_blank" rel="noopener" class="btn-map">
-                    Open in Google Maps ↗
+                    ${gmapsLabel}
                 </a>
             </div>
             ${nearbyHtml}
@@ -682,8 +708,10 @@ function toggleSaveFromModal(id) {
     const btn = document.querySelector('.modal-save-btn');
     if (btn) {
         const isSaved = savedSpots.has(id);
+        const addLabel = currentLang === 'es' ? '♡ Añadir al Itinerario' : '♡ Add to Itinerary';
+        const savedLabel = currentLang === 'es' ? '♥ Guardado en Itinerario' : '♥ Saved to Itinerary';
         btn.className = `modal-save-btn ${isSaved ? 'saved' : ''}`;
-        btn.innerHTML = isSaved ? '♥ Saved to Itinerary' : '♡ Add to Itinerary';
+        btn.innerHTML = isSaved ? savedLabel : addLabel;
     }
 }
 
@@ -763,4 +791,205 @@ function initScrollAnimations() {
 function scrollToSection(id) {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth' });
+}
+
+// ===== INTERNATIONALIZATION (i18n) =====
+let currentLang = 'en';
+
+const translations = {
+    es: {
+        // Navbar
+        subtitle: 'Guía Personal',
+        navMap: 'Mapa',
+        navDirectory: 'Directorio',
+        navItinerary: 'Itinerario',
+        navTips: 'Consejos',
+        navData: 'Datos',
+        navFood: 'Comida',
+        nearMe: 'Cerca',
+        saved: 'Guardados',
+        scroll: 'Desplázate',
+
+        // Hero
+        heroLabel: 'Una Guía Personal de la Ciudad',
+        heroTitle: 'Bienvenido a <em>Mi</em> Bangkok',
+        heroDesc: 'Bangkok es mi segunda casa. Viví aquí durante años y me enamoré completamente de esta ciudad — el caos, la comida, la gente, los rincones escondidos. Estos son MIS sitios, los que sigo visitando y compartiendo con amigos cuando vienen. Piensa en esto como si te estuviera paseando por la ciudad.',
+        heroQuote: '"Si tienes alguna duda o quieres una recomendación concreta, pregúntame sin problema. Siempre encantado de ayudar. ¡Disfruta del caos!" — Pablo',
+        heroExploreMap: 'Explorar el Mapa',
+        heroBrowseList: 'Ver el Listado',
+
+        // Map section
+        mapLabel: 'Interactivo',
+        mapTitle: 'Explorador Visual',
+        mapSubtitle: 'Haz clic en cualquier pin para ver fotos y detalles. Guarda sitios para crear una ruta.',
+
+        // Directory
+        dirLabel: 'Selección',
+        dirTitle: 'El Directorio',
+        dirSubtitle: 'Busca o filtra mis recomendaciones.',
+        searchPlaceholder: 'Busca por nombre, zona, categoría o ambiente...',
+
+        // Itinerary
+        itinLabel: 'Planificador',
+        itinTitle: 'Mi Itinerario',
+        itinSubtitle: 'Arrastra y reordena tus sitios guardados para crear tu día perfecto.',
+        itinEmpty: '¡Aún no has guardado nada! Explora el directorio y haz clic en <strong>♡ Guardar</strong> para empezar a montar tu itinerario.',
+        itinHint: '💡 Arrastra los elementos para reordenar. Tu ruta se muestra en el mapa.',
+
+        // Tips section
+        tipsLabel: 'Práctico',
+        tipsTitle: 'Consejos Personales',
+        tipsSubtitle: 'Lo que aprendí viviendo aquí durante años. Sin rodeos.',
+
+        // Tip: Arrival
+        tipArrivalTitle: 'Llegada: SIM y Transporte',
+        tipArrival1: '<strong>Compra una SIM (AIS o TrueMove) en el aeropuerto</strong> nada más aterrizar. No esperes a llegar a la ciudad.',
+        tipArrival2: 'Con datos móviles puedes pedir un <strong>Grab o Bolt</strong> directamente. Te saltas las colas de taxis, las estafas del "taxímetro roto" y el estrés de explicar direcciones.',
+
+        // Tip: Apps
+        tipAppsTitle: 'Apps Imprescindibles',
+        tipAppsIzi: '<strong>izi.TRAVEL</strong> — Cámbiala a español en ajustes. El contenido en español para Bangkok incluye una serie de paseos a pie por barrios emblemáticos, creados por mis alumnos de la universidad: audioguías con historia, anécdotas e información local. Están sorprendentemente bien y son muy completos — la narración puede flojear un poco en algunos momentos, pero los textos y la información son muy sólidos. Como llevar un guía gratis.',
+        tipAppsGrab: '<strong>Grab y Bolt</strong> — El Uber del sudeste asiático. Bolt suele ser más barato; Grab tiene más conductores. Instala los dos.',
+
+        // Tip: Transport
+        tipTransportTitle: 'Cómo Moverse',
+        tipTransport1: '<strong>Taxis:</strong> Exige siempre "Meter, please." Si dicen que está roto u ofrecen precio fijo (normalmente el doble), bájate inmediatamente. No negocies.',
+        tipTransport2: '<strong>Motos taxi (GrabBike):</strong> El tráfico de Bangkok es infame. La moto es la única forma de cruzar la ciudad en hora punta. Da miedo al principio pero es seguro, baratísimo y eficaz. Dos personas = pide dos motos.',
+        tipTransport3: '<strong>Autobuses:</strong> No. 3 horas para 5 km a 40°C. No merece la pena.',
+        tipTransport4: '<strong>Barcos:</strong> Usa los de Bandera Naranja (~16 THB). Los de Bandera Azul son para turistas — misma ruta, 5× el precio.',
+        tipTransport5: '<strong>Tuk-tuks:</strong> Buenos para fotos, malos para transporte. Calor, ruido y precio inflado. Si quieres probar uno, negocia duro antes de subirte.',
+
+        // Tip: Food
+        tipFoodTitle: 'Comida, Bebida y 7-Eleven',
+        tipFood1: '<strong>El hielo es seguro.</strong> Se produce industrialmente. Los locales lo usan a diario y nunca tuve problemas.',
+        tipFood2: '<strong>El agua del grifo NO es segura.</strong> Bebe siempre embotellada.',
+        tipFood3: '<strong>7-Eleven</strong> está en cada esquina y es esencial: aire acondicionado para recuperarte del calor, sándwiches tostados (jamón y queso, croissant) que te calientan al momento — sorprendentemente buenos, baratos y un salvavidas por la noche — además de café decente.',
+        tipFood4: '<strong>Cubiertos:</strong> Cuchara (mano derecha) y tenedor (mano izquierda). El tenedor solo empuja la comida hacia la cuchara. Los palillos son solo para sopas de fideos.',
+
+        // Tip: Money
+        tipMoneyTitle: 'Dinero y Estafas',
+        tipMoney1: '<strong>Lleva efectivo.</strong> Las tarjetas funcionan en centros comerciales, pero necesitas efectivo para comida callejera, tiendas locales y transporte.',
+        tipMoney2: '<strong>"El Gran Palacio está cerrado":</strong> Si un local simpático te dice en la calle que un templo o el Palacio está cerrado por ceremonia/limpieza/festivo, es mentira. Quieren meterte en un tuk-tuk y llevarte a una tienda de trajes o gemas. Ignóralos y sigue andando.',
+
+        // Tip: Culture
+        tipCultureTitle: 'Cultura y Ley',
+        tipCulture1: '<strong>Templos:</strong> Código de vestimenta estricto. Hombros y rodillas cubiertos. Lleva un pañuelo o pareo en la mochila por si acaso.',
+        tipCulture2: '<strong>Cabeza:</strong> La parte más sagrada del cuerpo. Nunca toques la cabeza de nadie, ni siquiera la de los niños.',
+        tipCulture3: '<strong>Pies:</strong> La parte más baja. Nunca apuntes con los pies a una persona o una estatua de Buda. No pongas los pies en las sillas.',
+        tipCulture4: '<strong>La Familia Real:</strong> Sin bromas. Las leyes de lesa majestad son estrictas. No critiques al Rey ni a la monarquía, ni siquiera online. No pises monedas ni billetes si se caen — llevan la imagen del Rey.',
+        tipCulture5: '<strong>Vapear:</strong> Ilegal. La policía puede multarte fuerte o amenazar con cárcel para sacarte un soborno. Deja el vaper en casa.',
+        tipCulture6: '<strong>Cannabis:</strong> Actualmente legal, pero fumar en espacios públicos puede acarrear multa. Úsalo solo en zonas designadas.',
+
+        // Tip: Misc
+        tipMiscTitle: 'Varios',
+        tipMisc1: '<strong>Mosquitos:</strong> El dengue es real. No traigas repelente de casa — no funciona aquí. Ve a un 7-Eleven y compra el bote rosa o naranja de Soffell. Huele bien (citronela o floral) y realmente funciona en el trópico.',
+        tipMisc2: '<strong>Lluvia:</strong> Cuando diluvia, olvídate del paraguas (inútil en tormenta tropical). Compra un chubasquero de plástico barato en el 7-Eleven.',
+
+        // Data section
+        dataLabel: 'Datos',
+        dataTitle: 'Matriz de Ambiente y Presupuesto',
+        dataSubtitle: '¿Dónde encaja cada sitio en la escala de caos vs. coste?',
+        chartEnergy: 'Energía vs. Precio',
+        chartCategory: 'Desglose por Categoría',
+
+        // Food section
+        foodLabel: 'Culinario',
+        foodTitle: 'Guía de Comida Tailandesa',
+        foodSubtitle: 'Platos regionales, nivel de picante y dónde probarlos en Bangkok.',
+        foodCentralTitle: '🇹🇭 Cocina Thai Central',
+        foodCentralDesc: 'La más conocida internacionalmente. Equilibra dulce, ácido, salado y picante. Bangkok es su epicentro.',
+        foodIsaanTitle: '🔥 Cocina Isaan (Noreste)',
+        foodIsaanDesc: 'Sabores intensos, crudos y fermentados. Carnes a la brasa, arroz glutinoso y pescado fermentado. No apta para cobardes.',
+        foodNorthTitle: '🏔️ Cocina del Norte',
+        foodNorthDesc: 'Suave, terrosa, rústica. Influencias de Birmania y Laos. Menos picante, más herbal. Comida reconfortante.',
+        foodSouthTitle: '🌊 Cocina del Sur',
+        foodSouthDesc: 'La región más picante. Cúrcuma, mariscos e intensidad sin disculpas. Influencias malasias e indias.',
+        foodDessertTitle: '🍮 Postres Tailandeses (Khanom)',
+        foodDessertDesc: 'Coco, pandán, azúcar de palma, arroz glutinoso — los dulces tailandeses son un arte. En mercados y puestos callejeros.',
+        spiceLegendTitle: 'Escala de Picante',
+
+        // Footer
+        footerBrand: 'La Guía de Pablo para Bangkok',
+        footerText: 'Hecha con cariño. ¡Buen viaje!',
+
+        // Cards & filters (used in JS rendering)
+        filterAll: 'Todos',
+        filterNightlife: 'Vida Nocturna',
+        filterRelax: 'Relax',
+        filterParks: 'Parques',
+        filterClassics: 'Clásicos',
+        filterFood: 'Comida y Mercados',
+        filterRooftops: 'Azoteas',
+        filterSaved: '♥ Guardados',
+        mustDo: '★ Imprescindible',
+        save: '♡ Guardar',
+        savedBtn: '♥ Guardado',
+        seeDetails: 'Ver Detalles →',
+        noSpotsFound: 'No se encontraron sitios.',
+
+        // Modal
+        theExperience: 'La Experiencia',
+        insiderTip: '⚡ Consejo Insider',
+        location: 'Ubicación',
+        openGMaps: 'Abrir en Google Maps ↗',
+        addToItinerary: '♡ Añadir al Itinerario',
+        savedToItinerary: '♥ Guardado en Itinerario',
+        nearby: '📍 Cerca (< 15 min)',
+        awayMeters: 'm'
+    }
+};
+
+function toggleLanguage() {
+    currentLang = currentLang === 'en' ? 'es' : 'en';
+    const label = document.getElementById('lang-label');
+    const toggle = document.getElementById('lang-toggle');
+    if (label) label.textContent = currentLang === 'en' ? 'ES' : 'EN';
+    if (toggle) toggle.title = currentLang === 'en' ? 'Cambiar a Español' : 'Switch to English';
+    applyTranslations();
+    renderFilters();
+    renderCards();
+    renderItinerary();
+}
+
+function t(key) {
+    if (currentLang === 'en') return null;
+    return translations[currentLang]?.[key] || null;
+}
+
+function applyTranslations() {
+    // Text content translations
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (currentLang === 'en') {
+            if (el._originalText !== undefined) el.textContent = el._originalText;
+        } else {
+            if (el._originalText === undefined) el._originalText = el.textContent;
+            const translated = t(key);
+            if (translated) el.textContent = translated;
+        }
+    });
+
+    // HTML content translations
+    document.querySelectorAll('[data-i18n-html]').forEach(el => {
+        const key = el.getAttribute('data-i18n-html');
+        if (currentLang === 'en') {
+            if (el._originalHTML !== undefined) el.innerHTML = el._originalHTML;
+        } else {
+            if (el._originalHTML === undefined) el._originalHTML = el.innerHTML;
+            const translated = t(key);
+            if (translated) el.innerHTML = translated;
+        }
+    });
+
+    // Placeholder translations
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (currentLang === 'en') {
+            if (el._originalPlaceholder !== undefined) el.placeholder = el._originalPlaceholder;
+        } else {
+            if (el._originalPlaceholder === undefined) el._originalPlaceholder = el.placeholder;
+            const translated = t(key);
+            if (translated) el.placeholder = translated;
+        }
+    });
 }
