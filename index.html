@@ -1,572 +1,174 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pablo's Bangkok — Insider Guide</title>
-    <meta name="description" content="My personal insider guide to Bangkok — the places I actually go to and love, after years of living here.">
-
-    <!-- Stylesheets -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Pablo’s Bangkok · Guía de la ciudad</title>
+    <meta name="description" content="Descubre 33 lugares de Bangkok en el mapa, organiza tu ruta y conoce 21 platos de la cocina tailandesa.">
+    <meta property="og:title" content="Mi Bangkok · Guía de la ciudad">
+    <meta property="og:description" content="Un mapa con 33 lugares, consejos para tu visita y 21 platos de la cocina tailandesa.">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://balpomorelitm.github.io/mibangkok/assets/art/yaowarat.png">
+    <meta property="og:image:alt" content="Un tuk-tuk entre los letreros iluminados de Yaowarat, en Bangkok.">
+    <meta name="theme-color" content="#fff9e9">
+    <link rel="icon" href="assets/art/tuk.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="css/styles.css">
-
-    <!-- Scripts -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js" defer></script>
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="" defer></script>
+    <link rel="stylesheet" href="css/map.css">
+    <script src="assets/vendor/leaflet/leaflet.js" defer></script>
+    <script src="assets/vendor/chart/chart.min.js" defer></script>
     <script src="data/spots.js" defer></script>
+    <script src="data/dishes.js" defer></script>
+    <script src="data/tips.js" defer></script>
+    <script src="js/icons.js" defer></script>
+    <script src="js/map.js" defer></script>
     <script src="js/app.js" defer></script>
+    <script src="js/street.js" defer></script>
 </head>
 <body>
-
-    <!-- Navbar -->
-    <nav class="navbar" id="navbar">
-        <div class="navbar-inner">
-            <div class="navbar-brand" onclick="window.scrollTo({top:0,behavior:'smooth'})">
-                <span>PABLO'S <span class="accent">BANGKOK</span></span>
-                <span class="subtitle" data-i18n="subtitle">Insider Guide</span>
+    <nav class="navbar">
+        <div class="container navbar-inner">
+            <a class="brand" href="#explore">
+                <img src="assets/art/tuk.svg" alt="" width="56" height="44">
+                <span>Pablo’s <b>Bangkok</b></span>
+            </a>
+            <div class="tabs">
+                <a href="#explore"><i data-icon="compass"></i><span data-i18n="explore">Explore</span></a>
+                <a href="#food-guide"><i data-icon="bowl"></i><span data-i18n="navFood">Food</span></a>
+                <a href="#tips-section"><i data-icon="bulb"></i><span data-i18n="navTips">Tips</span></a>
+                <a href="#vibe-check"><i data-icon="chart"></i><span data-i18n="navData">Stats</span></a>
             </div>
-            <div class="navbar-links">
-                <button class="navbar-link" onclick="scrollToSection('map-section')" title="Map"><span class="navbar-link-icon">🗺️</span><span class="navbar-link-text" data-i18n="navMap">Map</span></button>
-                <button class="navbar-link" onclick="scrollToSection('explorer')" title="Directory"><span class="navbar-link-icon">📋</span><span class="navbar-link-text" data-i18n="navDirectory">Directory</span></button>
-                <button class="navbar-link" onclick="scrollToSection('itinerary-section')" title="Itinerary"><span class="navbar-link-icon">🧳</span><span class="navbar-link-text" data-i18n="navItinerary">Itinerary</span></button>
-                <button class="navbar-link" onclick="scrollToSection('tips-section')" title="Tips"><span class="navbar-link-icon">💡</span><span class="navbar-link-text" data-i18n="navTips">Tips</span></button>
-                <button class="navbar-link" onclick="scrollToSection('vibe-check')" title="Data"><span class="navbar-link-icon">📊</span><span class="navbar-link-text" data-i18n="navData">Data</span></button>
-                <button class="navbar-link" onclick="scrollToSection('food-guide')" title="Food"><span class="navbar-link-icon">🍜</span><span class="navbar-link-text" data-i18n="navFood">Food</span></button>
-            </div>
-            <div class="navbar-actions">
-                <button class="nav-btn" id="locate-btn" onclick="locateMe()" title="Find spots near me">
-                    📍 <span class="nav-btn-text" data-i18n="nearMe">Near Me</span>
-                </button>
-                <div class="saved-badge" onclick="scrollToSection('itinerary-section')">
-                    <span class="saved-count" id="saved-count">0</span>
-                    <span class="saved-badge-text" data-i18n="saved">Saved</span>
-                </div>
-                <button class="nav-btn lang-toggle" id="lang-toggle" onclick="toggleLanguage()" title="Cambiar a Español">
-                    🌐 <span class="nav-btn-text" id="lang-label">ES</span>
-                </button>
+            <div class="nav-actions">
+                <a class="saved-badge" href="#itinerary-section">
+                    <i data-icon="heartPixel"></i><span data-i18n="route">My route</span>
+                    <span id="saved-count">0</span>
+                </a>
+                <label class="language">
+                    <i data-icon="globe"></i>
+                    <select id="language" aria-label="Idioma / Language">
+                        <option value="es">ES</option>
+                        <option value="en">EN</option>
+                    </select>
+                    <i data-icon="down"></i>
+                </label>
             </div>
         </div>
     </nav>
-
-    <!-- Hero Section -->
-    <header class="hero">
-        <div class="hero-bg"></div>
-        <div class="hero-overlay"></div>
-        <div class="hero-content">
-            <span class="hero-label" data-i18n="heroLabel">A Personal City Guide</span>
-            <h1 data-i18n-html="heroTitle">Welcome to <em>My</em> Bangkok</h1>
-            <p class="hero-description" data-i18n="heroDesc">
-                Bangkok is my second home. I lived here for years and fell completely in love with this city — the chaos, the food, the people, the hidden corners. These are MY places, the ones I keep coming back to and sharing with friends who visit. Think of this as me walking you through the city.
-            </p>
-            <p class="hero-quote" data-i18n="heroQuote">
-                "If you're unsure about anything or want a specific recommendation, just ask me. I'm always happy to help. Enjoy the chaos!" — Pablo
-            </p>
-            <div class="hero-actions">
-                <button class="btn btn-primary" onclick="scrollToSection('map-section')">
-                    🗺️ <span data-i18n="heroExploreMap">Explore the Map</span>
-                </button>
-                <button class="btn btn-ghost" onclick="scrollToSection('explorer')">
-                    📋 <span data-i18n="heroBrowseList">Browse the List</span>
-                </button>
-            </div>
+    <main>
+        <div id="explore" data-page>
+            <header class="hero">
+                <div class="street" aria-hidden="true">
+                    <img src="assets/art/yaowarat.png" width="2098" height="749" alt="" fetchpriority="high">
+                    <canvas width="525" height="187"></canvas>
+                </div>
+                <div class="container hero-inner">
+                    <div class="hero-copy">
+                        <h1>
+                            <span class="script" data-i18n="my">My</span>
+                            <span class="city">Bangkok</span>
+                        </h1>
+                        <p data-i18n="intro">I’m Pablo. I lived in Bangkok for years, and these are the places I take my friends when they visit. I hope you enjoy them.</p>
+                        <div class="hero-actions">
+                            <a href="#map-section" class="btn primary"><i data-icon="map"></i><span data-i18n="seeMap">Explore map</span></a>
+                            <button id="random" class="btn surprise"><i data-icon="dice"></i><span data-i18n="surprise">Surprise me</span></button>
+                        </div>
+                    </div>
+                    <button id="motion" class="round-btn" type="button" hidden></button>
+                </div>
+                <div class="rip"></div>
+            </header>
+            <section id="map-section" class="container directory">
+                <div class="tools">
+                    <h2 class="display"><span data-i18n="spotsTitle">Places</span> <em id="spot-count" aria-live="polite"></em></h2>
+                    <div class="search">
+                        <i data-icon="search"></i>
+                        <input type="search" id="search-input" placeholder="Search for places, areas..." autocomplete="off">
+                    </div>
+                    <button type="button" id="locate-btn" onclick="locateMe()" class="near-btn">
+                        <i data-icon="locate"></i><span data-i18n="nearMe">Near me</span>
+                    </button>
+                    <a id="view-list" href="#explorer" class="list-link"><i data-icon="grid"></i><span data-i18n="list">View list</span></a>
+                </div>
+                <div class="filters" id="filter-container"></div>
+                <div class="map-wrapper">
+                    <div id="map" role="region"></div>
+                    <button id="center-map" class="round-btn" onclick="centerMap()"><i data-icon="expand"></i></button>
+                </div>
+                <div id="explorer" tabindex="-1">
+                    <div id="cards-grid" class="cards-grid"></div>
+                </div>
+                <a href="#map-section" class="back-to-map"><i data-icon="up"></i><span data-i18n="backToMap">Back to the map</span></a>
+            </section>
         </div>
-        <div class="hero-scroll-hint">
-            <span data-i18n="scroll">Scroll</span>
-            <div class="scroll-arrow"></div>
-        </div>
-    </header>
-
-    <!-- Section: Interactive Map -->
-    <section id="map-section" class="map-section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="mapLabel">Interactive</span>
-                <h2 class="section-title" style="color:#fff" data-i18n="mapTitle">Visual Explorer</h2>
-                <p class="section-subtitle" style="color:rgba(255,255,255,0.5)" data-i18n="mapSubtitle">Click on any pin to see photos and details. Save spots to build a route.</p>
+        <section id="food-guide" class="container page" data-page hidden>
+            <div class="page-intro">
+                <span class="stamp"><i data-icon="bowl"></i><span data-i18n="foodStamp">21 dishes</span></span>
+                <h1 class="display" data-i18n="foodTitle">What to order</h1>
+                <p data-i18n="foodIntro">You can browse dishes by region or spice level. If you’re unsure how to pronounce a name, show the photo when you order.</p>
             </div>
-            <div class="map-wrapper">
-                <div id="map"></div>
+            <aside class="food-note">
+                <p data-i18n="foodNote">If you’re in Mo Chit, try the pad kra pao that Trim’s mother makes outside his café. I like it with a fried egg.</p>
+                <button onclick="openModal(32)">Three Little Birds Café <i data-icon="arrow"></i></button>
+            </aside>
+            <div class="food-tools">
+                <div class="filters" id="regions"></div>
+                <label class="heat-control">
+                    <i data-icon="chili"></i>
+                    <select id="heat"></select><i data-icon="down"></i>
+                </label>
             </div>
-        </div>
-    </section>
-
-    <!-- Section: Directory (Grid) -->
-    <section id="explorer" class="section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="dirLabel">Curated</span>
-                <h2 class="section-title" data-i18n="dirTitle">The Directory</h2>
-                <p class="section-subtitle" data-i18n="dirSubtitle">Search or filter my recommendations.</p>
+            <p id="region-note" hidden></p>
+            <div class="dish-grid" id="dishes"></div>
+        </section>
+        <section id="itinerary-section" class="container page" data-page hidden>
+            <div class="page-intro">
+                <span class="stamp"><i data-icon="heartPixel"></i><span data-i18n="saved">Saved</span></span>
+                <h1 class="display" data-i18n="route">My route</h1>
             </div>
-
-            <!-- Search Bar -->
-            <div class="search-bar">
-                <span class="search-icon">🔍</span>
-                <input type="text" id="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search by name, zone, category, or vibe..." autocomplete="off">
+            <div id="itinerary-empty">
+                <p data-i18n="emptyRoute">Tap the heart on any spot to save it here.</p>
+                <a class="btn primary" href="#map-section"><i data-icon="map"></i><span data-i18n="seeMap">Explore map</span></a>
             </div>
-
-            <!-- Filters -->
-            <div class="filters-bar" id="filter-container">
-                <!-- Generated by JS -->
+            <div id="itinerary-content" hidden>
+                <p data-i18n="routeHint">Drag your stops or use the arrows to put them in order. The dotted line connects them as the crow flies.</p>
+                <div id="itinerary-list"></div>
+                <button id="show-route" class="btn primary"><i data-icon="map"></i><span data-i18n="showRoute">Show my route</span></button>
             </div>
-
-            <!-- Grid -->
-            <div class="cards-grid" id="cards-grid">
-                <!-- Cards injected by JS -->
+        </section>
+        <section id="tips-section" class="container page" data-page hidden>
+            <div class="page-intro">
+                <span class="stamp"><i data-icon="bulb"></i><span data-i18n="navTips">Tips</span></span>
+                <h1 class="display" data-i18n="tipsTitle">Your first few days</h1>
+                <p data-i18n="tipsIntro">A few tips on getting around Bangkok, visiting temples and paying for everyday purchases.</p>
             </div>
-        </div>
-    </section>
-
-    <!-- Section: My Itinerary -->
-    <section id="itinerary-section" class="section itinerary-section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="itinLabel">Planner</span>
-                <h2 class="section-title" data-i18n="itinTitle">My Itinerary</h2>
-                <p class="section-subtitle" data-i18n="itinSubtitle">Drag and reorder your saved spots to build your perfect day.</p>
-            </div>
-
-            <div id="itinerary-empty" class="itinerary-empty">
-                <div class="itinerary-empty-icon">🗺️</div>
-                <p data-i18n-html="itinEmpty">No spots saved yet! Browse the directory and click <strong>♡ Save</strong> to start building your itinerary.</p>
-            </div>
-
-            <div id="itinerary-content" class="itinerary-content" style="display:none">
-                <div id="itinerary-list" class="itinerary-list">
-                    <!-- Items injected by JS -->
-                </div>
-                <p class="itinerary-hint" data-i18n="itinHint">💡 Drag items to reorder. Your route is shown on the map above.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- Section: Survival Tips -->
-    <section id="tips-section" class="section tips-section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="tipsLabel">Practical</span>
-                <h2 class="section-title" data-i18n="tipsTitle">Personal Tips</h2>
-                <p class="section-subtitle" data-i18n="tipsSubtitle">Things I learned living here for years. No fluff.</p>
-            </div>
-
-            <div class="tips-grid">
-
-                <!-- 1. Arrival -->
-                <div class="tip-card">
-                    <div class="tip-icon">📱</div>
-                    <h3 class="tip-title" data-i18n="tipArrivalTitle">Arrival: SIM & Transport</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipArrival1"><strong>Buy a SIM card (AIS or TrueMove) at the airport</strong> the moment you land. Don't wait until you reach the city.</li>
-                        <li data-i18n-html="tipArrival2">With mobile data you can book a <strong>Grab or Bolt</strong> right away. You skip the taxi queues, the "broken meter" scams, and the stress of explaining directions.</li>
-                    </ul>
-                </div>
-
-                <!-- 2. Apps -->
-                <div class="tip-card">
-                    <div class="tip-icon">📲</div>
-                    <h3 class="tip-title" data-i18n="tipAppsTitle">Essential Apps</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipAppsIzi"><strong>izi.TRAVEL</strong> — Switch it to Spanish in settings. The Spanish content for Bangkok features a series of walking tours through iconic neighborhoods, created by my university students: audio guides with history, anecdotes, and local info. They're surprisingly good and detailed — the narration can be a bit rough in places, but the text and information are solid. Like having a free guided walk.</li>
-                        <li data-i18n-html="tipAppsGrab"><strong>Grab & Bolt</strong> — The Uber of Southeast Asia. Bolt is usually cheaper; Grab has more drivers. Install both.</li>
-                    </ul>
-                </div>
-
-                <!-- 3. Transport -->
-                <div class="tip-card">
-                    <div class="tip-icon">🛺</div>
-                    <h3 class="tip-title" data-i18n="tipTransportTitle">Getting Around</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipTransport1"><strong>Taxis:</strong> Always demand "Meter, please." If they say it's broken or offer a fixed price (usually double), get out immediately. Don't negotiate.</li>
-                        <li data-i18n-html="tipTransport2"><strong>Motorbike taxis (GrabBike):</strong> Bangkok traffic is infamous. A bike is the only way to cross the city during rush hour. Feels scary at first but it's safe, dirt cheap, and effective. Two people = book two bikes.</li>
-                        <li data-i18n-html="tipTransport3"><strong>Buses:</strong> No. 3 hours for 5 km in 40°C heat. Not worth the savings.</li>
-                        <li data-i18n-html="tipTransport4"><strong>River boats:</strong> Use the Orange Flag boats (~16 THB). The Blue Flag boats are tourist traps — same route, 5× the price.</li>
-                        <li data-i18n-html="tipTransport5"><strong>Tuk-tuks:</strong> Good for photos, bad for transport. Hot, loud, and overpriced. If you really want to ride one, negotiate hard before getting in.</li>
-                    </ul>
-                </div>
-
-                <!-- 4. Food -->
-                <div class="tip-card">
-                    <div class="tip-icon">🍜</div>
-                    <h3 class="tip-title" data-i18n="tipFoodTitle">Food, Drinks & 7-Eleven</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipFood1"><strong>Ice is safe.</strong> It's produced industrially. Locals use it daily, and I never had a problem.</li>
-                        <li data-i18n-html="tipFood2"><strong>Tap water is NOT safe.</strong> Always drink bottled.</li>
-                        <li data-i18n-html="tipFood3"><strong>7-Eleven</strong> is on every corner and essential: A/C to recover from the heat, toasted sandwiches (ham & cheese, croissant) heated on the spot — surprisingly good, cheap, and a lifesaver late at night — plus decent coffee.</li>
-                        <li data-i18n-html="tipFood4"><strong>Utensils:</strong> Spoon (right hand) and fork (left hand). The fork only pushes food onto the spoon. Chopsticks are for noodle soups only.</li>
-                    </ul>
-                </div>
-
-                <!-- 5. Money -->
-                <div class="tip-card">
-                    <div class="tip-icon">💰</div>
-                    <h3 class="tip-title" data-i18n="tipMoneyTitle">Money & Scams</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipMoney1"><strong>Carry cash.</strong> Cards work in malls, but you need cash for street food, local shops, and transport.</li>
-                        <li data-i18n-html="tipMoney2"><strong>"The Grand Palace is closed":</strong> If a friendly local on the street tells you a temple or the Palace is closed for a ceremony/cleaning/holiday, it's a lie. They want to put you in a tuk-tuk and take you to a suit or gem shop. Ignore and keep walking.</li>
-                    </ul>
-                </div>
-
-                <!-- 6. Culture -->
-                <div class="tip-card">
-                    <div class="tip-icon">🙏</div>
-                    <h3 class="tip-title" data-i18n="tipCultureTitle">Culture & Law</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipCulture1"><strong>Temples:</strong> Strict dress code. Shoulders and knees must be covered. Keep a scarf or sarong in your bag just in case.</li>
-                        <li data-i18n-html="tipCulture2"><strong>Head:</strong> The most sacred part of the body. Never touch anyone's head, not even children's.</li>
-                        <li data-i18n-html="tipCulture3"><strong>Feet:</strong> The lowest part. Never point your feet at a person or a Buddha statue. Don't put your feet up on chairs.</li>
-                        <li data-i18n-html="tipCulture4"><strong>The Royal Family:</strong> No jokes. Lèse-majesté laws are strict. Do not criticize the King or the monarchy, not even online. Don't step on coins or banknotes if they fall — they bear the King's image.</li>
-                        <li data-i18n-html="tipCulture5"><strong>Vaping:</strong> Illegal. Police can fine you heavily or threaten jail to extract a bribe. Leave the vape at home.</li>
-                        <li data-i18n-html="tipCulture6"><strong>Cannabis:</strong> Currently legal, but smoking in public spaces can get you fined. Use it only in designated areas.</li>
-                    </ul>
-                </div>
-
-                <!-- 7. Misc -->
-                <div class="tip-card">
-                    <div class="tip-icon">🦟</div>
-                    <h3 class="tip-title" data-i18n="tipMiscTitle">Miscellaneous</h3>
-                    <ul class="tip-list">
-                        <li data-i18n-html="tipMisc1"><strong>Mosquitoes:</strong> Dengue is real. Don't bring repellent from home — it won't work here. Go to a 7-Eleven and buy the pink or orange bottle of Soffell. It smells nice (lemongrass or floral) and actually works in the tropics.</li>
-                        <li data-i18n-html="tipMisc2"><strong>Rain:</strong> When it pours, forget the umbrella (useless in a tropical storm). Buy a cheap plastic raincoat at 7-Eleven.</li>
-                    </ul>
-                </div>
-
-            </div>
-        </div>
-    </section>
-
-    <!-- Section: Vibe & Budget -->
-    <section id="vibe-check" class="section charts-section">
-        <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="dataLabel">Data</span>
-                <h2 class="section-title" data-i18n="dataTitle">Vibe &amp; Budget Matrix</h2>
-                <p class="section-subtitle" data-i18n="dataSubtitle">Where does each spot fit on the chaos vs. cost scale?</p>
+            <div id="tips-grid"></div>
+        </section>
+        <section id="vibe-check" class="container page" data-page hidden>
+            <div class="page-intro">
+                <span class="stamp"><i data-icon="chart"></i><span data-i18n="navData">Stats</span></span>
+                <h1 class="display" data-i18n="dataTitle">Atmosphere and prices</h1>
+                <p data-i18n="dataIntro">Compare how lively each place is and how much you might spend. Select a point to see the details.</p>
             </div>
             <div class="charts-grid">
                 <div class="chart-card">
-                    <h3 class="chart-card-title" data-i18n="chartEnergy">Energy vs. Price</h3>
-                    <div class="chart-container">
-                        <canvas id="vibeChart"></canvas>
-                    </div>
+                    <h2 data-i18n="chartEnergy">Compare places</h2>
+                    <div class="chart-container"><canvas id="vibeChart"></canvas></div>
                 </div>
-                <div class="chart-card picks-card">
-                    <h3 class="chart-card-title" data-i18n="chartCategory">Category Breakdown</h3>
-                    <div class="chart-container chart-container-small">
-                        <canvas id="categoryChart"></canvas>
-                    </div>
+                <div class="chart-card">
+                    <h2 data-i18n="chartCategory">Spots by category</h2>
+                    <div class="chart-container"><canvas id="categoryChart"></canvas></div>
                 </div>
             </div>
-        </div>
-    </section>
-
-    <!-- Section: Food Guide -->
-    <section id="food-guide" class="section food-guide-section">
+        </section>
+    </main>
+    <footer>
         <div class="container">
-            <div class="section-header">
-                <span class="section-label" data-i18n="foodLabel">Culinary</span>
-                <h2 class="section-title" data-i18n="foodTitle">Thai Food Guide</h2>
-                <p class="section-subtitle" data-i18n="foodSubtitle">Regional dishes, spice levels, and where to try them in Bangkok.</p>
-            </div>
-
-            <!-- Region: Central Thailand -->
-            <div class="food-region-header">
-                <h3 class="food-region-title" data-i18n="foodCentralTitle">🇹🇭 Central Thai Cuisine</h3>
-                <p class="food-region-desc" data-i18n="foodCentralDesc">The most internationally known. Balances sweet, sour, salty, and spicy. Bangkok is the heartland.</p>
-            </div>
-            <div class="food-dishes-grid">
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Pad_Thai.jpg?width=600" alt="Pad Thai" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-1">🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pad Thai</h4>
-                        <p class="dish-desc">Stir-fried rice noodles with shrimp, tofu, egg, peanuts, and lime. The classic.</p>
-                        <span class="dish-where">📍 Thip Samai — Maha Chai Rd</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kraphao_mu_khai_dao.jpg?width=600" alt="Pad Kra Pao" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pad Kra Pao + Khai Dao</h4>
-                        <p class="dish-desc">Stir-fried minced meat with holy basil, chili, garlic, served over rice with a fried egg.</p>
-                        <span class="dish-where">📍 Three Little Birds — Mo Chit</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Tom_yam_kung_mae_nam.jpg?width=600" alt="Tom Yum Kung" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Tom Yum Kung</h4>
-                        <p class="dish-desc">Hot and sour shrimp soup with lemongrass, galangal, kaffir lime, and mushrooms.</p>
-                        <span class="dish-where">📍 P'Aor — Phetchaburi Soi 5</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Matsaman_nuea.jpg?width=600" alt="Massaman Curry" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-1">🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Massaman Curry</h4>
-                        <p class="dish-desc">Rich, mild curry with potatoes, peanuts, and slow-cooked meat. Persian-influenced.</p>
-                        <span class="dish-where">📍 Krua Apsorn — Samsen Rd</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Green_curry_(42296614864).jpg?width=600" alt="Green Curry" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Keng Kiaow Wan (Green Curry)</h4>
-                        <p class="dish-desc">Coconut milk curry with green chili paste, Thai eggplant, bamboo shoots, and sweet basil.</p>
-                        <span class="dish-where">📍 Krua Apsorn / Street stalls</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Tom_kha_kai_at_a_restaurant.jpg?width=600" alt="Tom Kha Kai" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-1">🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Tom Kha Kai</h4>
-                        <p class="dish-desc">Coconut milk soup with galangal, lemongrass, kaffir lime leaves, and chicken. The gentler cousin of Tom Yum.</p>
-                        <span class="dish-where">📍 Any made-to-order restaurant</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Phat_phak_bung_fai_daeng.jpg?width=600" alt="Pak Bung Fai Deng" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-2">🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pak Bung Fai Deng</h4>
-                        <p class="dish-desc">Stir-fried morning glory with garlic, chili, and soybean paste. The wok flame is half the show.</p>
-                        <span class="dish-where">📍 Any street stall — universal side dish</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Phat_khi_mao_kung.jpg?width=600" alt="Pad Kee Mao" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pad Kee Mao (Drunken Noodles)</h4>
-                        <p class="dish-desc">Wide rice noodles stir-fried with chili, garlic, holy basil. The after-party dish.</p>
-                        <span class="dish-where">📍 Any late-night street stall</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Phat_si_io_kung.jpg?width=600" alt="Pad See Ew" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-0">Mild</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pad See Ew</h4>
-                        <p class="dish-desc">Wide flat noodles with dark soy sauce, Chinese broccoli, egg. Zero spice, pure comfort.</p>
-                        <span class="dish-where">📍 Street stalls everywhere</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kraphao_mu_khai_dao.jpg?width=600" alt="Pad Kra Pao Muu Crob" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Pad Kra Pao Muu Crob</h4>
-                        <p class="dish-desc">Crispy pork belly version of Pad Kra Pao. Crunchy, spicy, aromatic with holy basil.</p>
-                        <span class="dish-where">📍 Three Little Birds — Mo Chit</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Thai_fried_rice.jpg?width=600" alt="Khao Pad" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-1">🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Khao Pad (Thai Fried Rice)</h4>
-                        <p class="dish-desc">Simple wok-fried rice with egg, onion, and protein. The reliable staple when you can't decide.</p>
-                        <span class="dish-where">📍 Everywhere — always good</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Region: Isaan -->
-            <div class="food-region-header">
-                <h3 class="food-region-title" data-i18n="foodIsaanTitle">🔥 Isaan Cuisine (Northeast)</h3>
-                <p class="food-region-desc" data-i18n="foodIsaanDesc">Bold, raw, funky flavors. Heavy on grilled meats, sticky rice, and fermented fish. Not for the faint-hearted.</p>
-            </div>
-            <div class="food-dishes-grid">
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Som_tam_Thai.jpg?width=600" alt="Som Tam" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-4">🌶️🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Som Tam (Papaya Salad)</h4>
-                        <p class="dish-desc">Shredded green papaya pounded with chili, lime, fish sauce, peanuts, dried shrimp, and tomato.</p>
-                        <span class="dish-where">📍 Som Tam Nua — Siam Square Soi 5</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Larb_in_Bangkok.jpg?width=600" alt="Larb Moo" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-3">🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Larb Moo (Minced Pork Salad)</h4>
-                        <p class="dish-desc">Minced pork tossed with lime, fish sauce, chili flakes, mint, and toasted rice powder.</p>
-                        <span class="dish-where">📍 Sabaijai / Baan Somtum</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kai_yang.jpg?width=600" alt="Gai Yang" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-1">🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Gai Yang (Grilled Chicken)</h4>
-                        <p class="dish-desc">Marinated half-chicken grilled over charcoal. Eat with sticky rice and dipping sauce.</p>
-                        <span class="dish-where">📍 Polo Fried Chicken — Soi Polo</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Region: Northern -->
-            <div class="food-region-header">
-                <h3 class="food-region-title" data-i18n="foodNorthTitle">🏔️ Northern Cuisine</h3>
-                <p class="food-region-desc" data-i18n="foodNorthDesc">Mild, earthy, rustic. Influenced by Burma and Laos. Less spicy, more herbal. Comfort food.</p>
-            </div>
-            <div class="food-dishes-grid">
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Khao_soi_kai.jpg?width=600" alt="Khao Soi" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-2">🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Khao Soi</h4>
-                        <p class="dish-desc">Egg noodle curry soup topped with crispy noodles, pickled mustard greens, and shallots.</p>
-                        <span class="dish-where">📍 Ongtong Khao Soi — Ekamai</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Sai_ua.jpg?width=600" alt="Sai Oua" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-2">🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Sai Oua (Northern Sausage)</h4>
-                        <p class="dish-desc">Herby pork sausage with lemongrass, kaffir lime, and chili paste. Grilled with sticky rice.</p>
-                        <span class="dish-where">📍 Huen Phen — Chiang Mai</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Nam_ngiao.jpg?width=600" alt="Kanom Jeen" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-2">🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Kanom Jeen Nam Ngiao</h4>
-                        <p class="dish-desc">Rice noodles in a rich, tangy tomato-pork broth with blood cubes and dried chili.</p>
-                        <span class="dish-where">📍 Chatuchak Weekend Market</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Region: Southern -->
-            <div class="food-region-header">
-                <h3 class="food-region-title" data-i18n="foodSouthTitle">🌊 Southern Cuisine</h3>
-                <p class="food-region-desc" data-i18n="foodSouthDesc">The spiciest region. Turmeric-heavy, seafood-driven, unapologetically intense. Malaysian and Indian influences.</p>
-            </div>
-            <div class="food-dishes-grid">
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Kaeng_tai_pla_with_vegetables.jpg?width=600" alt="Gaeng Tai Pla" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-5">🌶️🌶️🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Gaeng Tai Pla</h4>
-                        <p class="dish-desc">Fermented fish kidney curry. Extremely pungent and fiery. Not for beginners.</p>
-                        <span class="dish-where">📍 Khua Kling Pak Sod — Thonglor</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Khua_kling.jpg?width=600" alt="Khua Kling" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-4">🌶️🌶️🌶️🌶️</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Khua Kling</h4>
-                        <p class="dish-desc">Dry-fried minced meat with aggressive curry paste — turmeric, lemongrass, and a wall of chili.</p>
-                        <span class="dish-where">📍 Khua Kling Pak Sod — Silom</span>
-                    </div>
-                </div>
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Roti_canai_mamak.jpg?width=600" alt="Roti" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-0">Mild</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Roti & Mataba</h4>
-                        <p class="dish-desc">Flaky pan-fried flatbread with condensed milk or curry. Muslim-Thai street snack.</p>
-                        <span class="dish-where">📍 Yaowarat night stalls</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Region: Desserts -->
-            <div class="food-region-header">
-                <h3 class="food-region-title" data-i18n="foodDessertTitle">🍮 Thai Desserts (Khanom)</h3>
-                <p class="food-region-desc" data-i18n="foodDessertDesc">Coconut, pandan, palm sugar, sticky rice — Thai sweets are an art form. Found at markets and street stalls.</p>
-            </div>
-            <div class="food-dishes-grid">
-                <div class="dish-card">
-                    <div class="dish-card-img">
-                        <img src="https://commons.wikimedia.org/wiki/Special:FilePath/Khanom_thuai.jpg?width=600" alt="Kanom Tuay" loading="lazy" onerror="this.onerror=null;this.style.display='none';this.parentElement.classList.add('dish-img-broken')">
-                        <span class="dish-spice spice-0">Mild</span>
-                    </div>
-                    <div class="dish-card-body">
-                        <h4 class="dish-name">Kanom Tuay</h4>
-                        <p class="dish-desc">Two-layered coconut pudding in tiny ceramic cups. Sweet pandan bottom, salted coconut top.</p>
-                        <span class="dish-where">📍 Or Tor Kor / Chatuchak Market</span>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Spice Scale Legend -->
-            <div class="spice-legend">
-                <h4 class="spice-legend-title" data-i18n="spiceLegendTitle">Spice Scale</h4>
-                <div class="spice-legend-items">
-                    <span class="spice-legend-item"><span class="spice-level spice-0">Mild</span> No heat</span>
-                    <span class="spice-legend-item"><span class="spice-level spice-1">🌶️</span> Gentle</span>
-                    <span class="spice-legend-item"><span class="spice-level spice-2">🌶️🌶️</span> Warm</span>
-                    <span class="spice-legend-item"><span class="spice-level spice-3">🌶️🌶️🌶️</span> Hot</span>
-                    <span class="spice-legend-item"><span class="spice-level spice-4">🌶️🌶️🌶️🌶️</span> Very hot</span>
-                    <span class="spice-legend-item"><span class="spice-level spice-5">🌶️🌶️🌶️🌶️🌶️</span> Painful</span>
-                </div>
-            </div>
+            <span class="signature" data-i18n="sign">Sawasdee Bangkok!</span>
+            <a href="assets/food/credits.html" data-i18n="credits">Photo credits</a>
         </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="footer">
-        <p class="footer-brand" data-i18n="footerBrand">Pablo's Bangkok Guide</p>
-        <div class="footer-divider"></div>
-        <p class="footer-text" data-i18n="footerText">Curated with love. Safe travels!</p>
     </footer>
-
-    <!-- Modal -->
-    <div class="modal-overlay" id="modal-overlay">
-        <div class="modal" id="modal-body">
-            <!-- Content injected by JS -->
-        </div>
-    </div>
-
+    <dialog id="spot-dialog" aria-labelledby="spot-title">
+        <div id="modal-body"></div>
+    </dialog>
 </body>
 </html>

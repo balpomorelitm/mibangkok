@@ -1,995 +1,430 @@
-// ===== STATE =====
-let spots = [];
-let savedSpots = new Set();
-let currentFilter = 'all';
-let searchQuery = '';
-let map;
-let routeLayer = null;
-let markers = [];
-let userLocationMarker = null;
-
-// ===== CATEGORY COLORS =====
+const byId = id => document.getElementById(id);
+const smallScreen = window.matchMedia('(max-width: 480px)');
+// Lead with a mix of the author's must-do spots before the full directory.
+const featured = [33, 12, 2, 26, 32, 10, 6, 9];
+const spots = [
+    ...featured.map(id => SPOTS_DATA.find(s => s.id === id)).filter(Boolean),
+    ...SPOTS_DATA.filter(s => !featured.includes(s.id))
+];
 const categoryColors = {
-    'Nightlife': { hex: '#D4622B', rgba: 'rgba(212, 98, 43, 0.75)' },
-    'Relax':     { hex: '#2D9D78', rgba: 'rgba(45, 157, 120, 0.75)' },
-    'Parks':     { hex: '#1A8A5C', rgba: 'rgba(26, 138, 92, 0.75)' },
-    'Classics':  { hex: '#D4982B', rgba: 'rgba(212, 152, 43, 0.75)' },
-    'Food':      { hex: '#C94444', rgba: 'rgba(201, 68, 68, 0.75)' },
-    'Rooftops':  { hex: '#6366F1', rgba: 'rgba(99, 102, 241, 0.75)' }
+    Classics: { hex: '#ffcb39', es: 'Clásicos', en: 'Classics' },
+    Nightlife: { hex: '#be99ff', es: 'De noche', en: 'Nightlife' },
+    Food: { hex: '#ff7752', es: 'Mercados y comida', en: 'Markets & food' },
+    Rooftops: { hex: '#74baff', es: 'Azoteas', en: 'Rooftops' },
+    Parks: { hex: '#74d585', es: 'Parques', en: 'Parks' },
+    Relax: { hex: '#fa9dc0', es: 'Relax', en: 'Relax' }
 };
+let map, routeLayer, userLocationMarker;
+let markers = [];
+let currentFilter = 'all';
+let region = 'all';
+let currentPage;
+let currentLang = readSetting('language') === 'en' ? 'en' : 'es';
+const stored = readSetting('route');
+let savedSpots = new Set(Array.isArray(stored) ? stored.filter(id => spots.some(s => s.id === id)) : []);
 
-// ===== INIT =====
-document.addEventListener('DOMContentLoaded', () => {
-    loadSpots();
-    initNavbarScroll();
-    initMap();
+function readSetting(key) {
+    try { return JSON.parse(localStorage.getItem('mibkk.' + key)); }
+    catch { return null; }
+}
+
+function writeSetting(key, value) {
+    try { localStorage.setItem('mibkk.' + key, JSON.stringify(value)); }
+    catch { /* The guide still works in memory when storage is disabled. */ }
+}
+
+const es = {
+    explore: 'Explorar', navFood: 'Comida', navTips: 'Consejos', navData: 'Datos', route: 'Mi ruta',
+    my: 'Mi', intro: 'Soy Pablo. Viví años en Bangkok y estos son los sitios a los que llevo a mis amigos cuando vienen. Espero que te gusten.',
+    seeMap: 'Ver el mapa', surprise: 'Sorpréndeme', spotsTitle: 'Lugares',
+    list: 'Ver lista', backToMap: 'Volver al mapa', nearMe: 'Cerca de mí', search: 'Buscar un lugar o un barrio…',
+    foodStamp: '21 platos', foodTitle: 'Qué pedir', foodIntro: 'Puedes buscar los platos por región o por nivel de picante. Si no sabes cómo pronunciar el nombre, enseña la foto al pedir.',
+    foodNote: 'Si pasas por Mo Chit, te recomiendo el pad kra pao que prepara la madre de Trim a la entrada de su café. A mí me gusta con huevo frito.',
+    saved: 'Guardados', emptyRoute: 'Pulsa el corazón de un lugar para añadirlo a tu ruta.',
+    routeHint: 'Arrastra las paradas o usa las flechas para ordenarlas. La línea de puntos del mapa indica el orden de las visitas.',
+    showRoute: 'Ver mi ruta en el mapa',
+    tipsTitle: 'Tus primeros días', tipsIntro: 'Algunas recomendaciones para moverte por Bangkok, visitar los templos y hacer tus compras.',
+    dataTitle: 'Ambiente y precios', dataIntro: 'Puedes comparar el ambiente de cada lugar y hacerte una idea de cuánto gastarás. Selecciona un punto para abrir su ficha.',
+    chartEnergy: 'Comparación de lugares', chartCategory: 'Lugares por categoría',
+    sign: '¡Sawasdee Bangkok!', credits: 'Créditos de las fotos'
+};
+const tr = (spanish, english) => currentLang === 'es' ? spanish : english;
+const local = (obj, key) => currentLang === 'es' ? obj[key + '_es'] || obj[key] : obj[key];
+const category = spot => categoryColors[spot.category][currentLang];
+const spotById = id => spots.find(s => s.id === id);
+
+function updateSearchLabel() {
+    const label = tr(es.search, 'Search for places, areas…');
+    byId('search-input').placeholder = smallScreen.matches ? tr('Buscar…', 'Search…') : label;
+    byId('search-input').setAttribute('aria-label', label);
+}
+
+function translate() {
+    document.documentElement.lang = currentLang;
+    byId('language').value = currentLang;
+    updateSearchLabel();
+    byId('center-map').title = tr('Centrar el mapa', 'Center map');
+    byId('center-map').setAttribute('aria-label', byId('center-map').title);
+    byId('map').setAttribute('aria-label', tr('Mapa de Bangkok', 'Bangkok map'));
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+        el.dataset.en ??= el.textContent;
+        el.textContent = tr(es[el.dataset.i18n], el.dataset.en);
+    });
     renderFilters();
     renderCards();
-    renderCharts();
-    updateSavedCount();
-    initScrollAnimations();
-    initSearch();
-    initItinerary();
-});
-
-// ===== DATA LOADING =====
-function loadSpots() {
-    if (typeof SPOTS_DATA !== 'undefined') {
-        spots = SPOTS_DATA;
-    } else {
-        console.error('Spots data not found. Make sure data/spots.js is loaded.');
-    }
+    renderItinerary();
+    renderFoodFilters();
+    renderTips();
+    if (currentPage === 'food-guide') renderFood();
+    if (currentPage === 'vibe-check') renderCharts();
+    setTitle();
 }
 
-// ===== NAVBAR SCROLL EFFECT =====
-function initNavbarScroll() {
-    const navbar = document.getElementById('navbar');
-    const observer = new IntersectionObserver(
-        ([entry]) => {
-            navbar.classList.toggle('scrolled', !entry.isIntersecting);
-        },
-        { threshold: 0.8 }
-    );
-    const hero = document.querySelector('.hero');
-    if (hero) observer.observe(hero);
+function setTitle() {
+    const page = byId(currentPage || 'explore');
+    document.title = `${page.querySelector('h1').textContent.trim().replace(/\s+/g, ' ')} · Pablo’s Bangkok`;
 }
 
-// ===== SEARCH =====
-function initSearch() {
-    const input = document.getElementById('search-input');
-    if (!input) return;
-    input.addEventListener('input', (e) => {
-        searchQuery = e.target.value.toLowerCase().trim();
-        renderCards();
+// Each tab has a shareable hash. Keep the old map and directory anchors working.
+function navigate() {
+    const hash = location.hash.slice(1);
+    const isDirectory = ['map-section', 'explorer'].includes(hash);
+    const sharedPlace = spotById(Number(/^lugar-(\d+)$/.exec(hash)?.[1]));
+    currentPage = byId(hash)?.hasAttribute('data-page') ? hash : 'explore';
+    if (byId('spot-dialog').open) byId('spot-dialog').close();
+    document.querySelectorAll('[data-page]').forEach(el => el.hidden = el.id !== currentPage);
+    document.querySelectorAll('.tabs a, .saved-badge').forEach(a => {
+        if (a.hash === '#' + currentPage) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
     });
-}
-
-// ===== MAP =====
-function initMap() {
-    map = L.map('map', {
-        zoomControl: false,
-        scrollWheelZoom: true
-    }).setView([13.74, 100.53], 12);
-
-    L.control.zoom({ position: 'topright' }).addTo(map);
-
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 19
-    }).addTo(map);
-
-    spots.forEach(spot => {
-        const color = categoryColors[spot.category]?.hex || '#888';
-
-        const iconHtml = `
-            <div style="
-                width: 14px; 
-                height: 14px; 
-                background: ${color}; 
-                border: 2.5px solid #fff; 
-                border-radius: 50%; 
-                box-shadow: 0 2px 8px rgba(0,0,0,0.4);
-                transition: transform 0.2s;
-            "></div>
-        `;
-
-        const icon = L.divIcon({
-            html: iconHtml,
-            className: 'custom-marker',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7],
-            popupAnchor: [0, -10]
-        });
-
-        const marker = L.marker([spot.lat, spot.lng], { icon }).addTo(map);
-
-        const popupContent = `
-            <div class="popup-card" onclick="openModal(${spot.id})">
-                <img src="${spot.image}" alt="${spot.name}" loading="lazy">
-                <div class="popup-card-body">
-                    <div class="popup-card-title">${spot.name}</div>
-                    <div class="popup-card-category" style="color:${color}">${spot.category}</div>
-                    <div class="popup-card-tagline">${(currentLang === 'es' && spot.tagline_es) ? spot.tagline_es : spot.tagline}</div>
-                    <button class="popup-btn">${currentLang === 'es' ? 'Ver Detalles →' : 'See Details →'}</button>
-                </div>
-            </div>
-        `;
-
-        marker.bindPopup(popupContent);
-        marker.spotId = spot.id;
-        markers.push(marker);
-    });
-}
-
-// ===== ROUTE ON MAP =====
-function drawRoute() {
-    // Remove existing route
-    if (routeLayer) {
-        map.removeLayer(routeLayer);
-        routeLayer = null;
+    if (currentPage === 'explore') {
+        if (!map) initMap();
+        map?.invalidateSize({ animate: false });
     }
-
-    if (savedSpots.size < 2) return;
-
-    const savedArr = spots.filter(s => savedSpots.has(s.id));
-    const latlngs = savedArr.map(s => [s.lat, s.lng]);
-
-    routeLayer = L.polyline(latlngs, {
-        color: '#D4622B',
-        weight: 3,
-        opacity: 0.8,
-        dashArray: '10, 8',
-        lineJoin: 'round'
-    }).addTo(map);
-
-    // Add numbered markers for route order
-    savedArr.forEach((spot, idx) => {
-        L.marker([spot.lat, spot.lng], {
-            icon: L.divIcon({
-                html: `<div class="route-number">${idx + 1}</div>`,
-                className: 'route-marker',
-                iconSize: [24, 24],
-                iconAnchor: [12, 12]
-            })
-        }).addTo(map);
-    });
-
-    map.fitBounds(routeLayer.getBounds(), { padding: [40, 40] });
-}
-
-// ===== GEOLOCATION / NEAR ME =====
-function locateMe() {
-    const btn = document.getElementById('locate-btn');
-    if (!navigator.geolocation) {
-        alert('Geolocation is not supported by your browser.');
-        return;
-    }
-
-    if (btn) btn.classList.add('loading');
-
-    navigator.geolocation.getCurrentPosition(
-        (position) => {
-            const userLat = position.coords.latitude;
-            const userLng = position.coords.longitude;
-
-            // Add user marker
-            if (userLocationMarker) map.removeLayer(userLocationMarker);
-            userLocationMarker = L.marker([userLat, userLng], {
-                icon: L.divIcon({
-                    html: '<div class="user-marker-dot"></div>',
-                    className: 'user-marker',
-                    iconSize: [20, 20],
-                    iconAnchor: [10, 10]
-                })
-            }).addTo(map).bindPopup('You are here').openPopup();
-
-            // Sort spots by distance
-            spots.sort((a, b) => {
-                const distA = haversine(userLat, userLng, a.lat, a.lng);
-                const distB = haversine(userLat, userLng, b.lat, b.lng);
-                return distA - distB;
-            });
-
-            // Add distance info to spots
-            spots.forEach(s => {
-                s._distance = haversine(userLat, userLng, s.lat, s.lng);
-            });
-
-            renderCards();
-            map.setView([userLat, userLng], 13);
-
-            if (btn) {
-                btn.classList.remove('loading');
-                btn.classList.add('active');
-            }
-        },
-        (error) => {
-            if (btn) btn.classList.remove('loading');
-            alert('Could not get your location. Please enable location services.');
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
-    );
+    if (currentPage === 'food-guide') renderFood();
+    if (currentPage === 'vibe-check') renderCharts();
+    setTitle();
+    if (sharedPlace) {
+        byId('explorer').scrollIntoView();
+        openModal(sharedPlace.id);
+    } else if (isDirectory) byId(hash).scrollIntoView();
+    else window.scrollTo(0, 0);
+    if (hash === 'explorer') byId(hash).focus({ preventScroll: true });
 }
 
 function haversine(lat1, lon1, lat2, lon2) {
-    const R = 6371;
-    const dLat = (lat2 - lat1) * Math.PI / 180;
-    const dLon = (lon2 - lon1) * Math.PI / 180;
-    const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-              Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-              Math.sin(dLon/2) * Math.sin(dLon/2);
-    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    const r = Math.PI / 180;
+    const a = Math.sin((lat2-lat1)*r/2)**2 + Math.cos(lat1*r) * Math.cos(lat2*r) * Math.sin((lon2-lon1)*r/2)**2;
+    return 12742 * Math.asin(Math.sqrt(a));
 }
 
-// ===== FILTERS =====
 function renderFilters() {
-    const container = document.getElementById('filter-container');
-    if (!container) return;
-
-    const categories = ['all', ...new Set(spots.map(s => s.category)), 'Saved'];
-    const labelsEN = {
-        'all': 'All',
-        'Nightlife': 'Nightlife',
-        'Relax': 'Relax',
-        'Parks': 'Parks',
-        'Classics': 'Classics',
-        'Food': 'Food & Markets',
-        'Rooftops': 'Rooftops',
-        'Saved': '♥ Saved'
-    };
-    const labelsES = {
-        'all': 'Todos',
-        'Nightlife': 'Vida Nocturna',
-        'Relax': 'Relax',
-        'Parks': 'Parques',
-        'Classics': 'Clásicos',
-        'Food': 'Comida y Mercados',
-        'Rooftops': 'Azoteas',
-        'Saved': '♥ Guardados'
-    };
-    const labels = currentLang === 'es' ? labelsES : labelsEN;
-
-    container.innerHTML = '';
-    categories.forEach(cat => {
-        const btn = document.createElement('button');
-        btn.className = `filter-btn ${cat === currentFilter ? 'active' : ''}`;
-        btn.dataset.filter = cat;
-        btn.textContent = labels[cat] || cat;
-        btn.addEventListener('click', () => setFilter(cat));
-        container.appendChild(btn);
-    });
+    const options = ['all', ...Object.keys(categoryColors), 'Saved'];
+    byId('filter-container').innerHTML = options.map(key => {
+        const info = categoryColors[key];
+        const label = info?.[currentLang] || (key === 'all' ? tr('Todos', 'All') : tr('Guardados', 'Saved'));
+        const glyph = key === 'all' ? '' : icon(pinGlyphs[key] || 'heart');
+        return `<button class="filter-btn" data-filter="${key}" aria-pressed="${currentFilter === key}"
+            style="--accent:${info?.hex || '#ff4c38'}">${glyph}${label}</button>`;
+    }).join('');
 }
 
-function setFilter(filter) {
-    currentFilter = filter;
-    document.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === filter);
+function setFilter(key) {
+    currentFilter = key;
+    const strip = byId('filter-container');
+    strip.querySelectorAll('button').forEach(btn => {
+        const active = btn.dataset.filter === key;
+        btn.setAttribute('aria-pressed', active);
+        if (active) strip.scrollLeft = btn.offsetLeft - strip.offsetLeft - (strip.clientWidth - btn.clientWidth) / 2;
     });
     renderCards();
+    centerMap();
 }
 
-// ===== CARDS =====
+const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
 function renderCards() {
-    const grid = document.getElementById('cards-grid');
-    if (!grid) return;
-
-    grid.innerHTML = '';
-
-    const filtered = spots.filter(spot => {
-        // Category filter
-        if (currentFilter === 'Saved' && !savedSpots.has(spot.id)) return false;
-        if (currentFilter !== 'all' && currentFilter !== 'Saved' && spot.category !== currentFilter) return false;
-
-        // Search filter
-        if (searchQuery) {
-            const haystack = `${spot.name} ${spot.category} ${spot.tagline} ${spot.description} ${spot.location} ${spot.vibe}`.toLowerCase();
-            return haystack.includes(searchQuery);
-        }
-        return true;
+    const grid = byId('cards-grid');
+    const query = normalize(byId('search-input').value.trim());
+    const source = currentFilter === 'Saved' ? [...savedSpots].map(spotById) : spots;
+    const filtered = source.filter(s => {
+        if (!['all', 'Saved', s.category].includes(currentFilter)) return false;
+        return !query || normalize([s.name, category(s), s.category, s.location, s.vibe, s.tagline,
+            s.tagline_es, s.description, s.description_es].join(' ')).includes(query);
     });
-
-    if (filtered.length === 0) {
-        const noResults = currentLang === 'es' ? 'No se encontraron sitios.' : 'No spots found.';
-        grid.innerHTML = `<div class="empty-state"><p>${noResults}</p></div>`;
-        return;
-    }
-
-    filtered.forEach((spot, index) => {
-        const isSaved = savedSpots.has(spot.id);
-        const card = document.createElement('div');
-        card.className = 'card fade-in';
-        card.onclick = (e) => { if (!e.target.closest('.save-btn')) openModal(spot.id); };
-
-        const distanceHtml = spot._distance !== undefined
-            ? `<span class="card-distance">${spot._distance.toFixed(1)} km</span>`
-            : '';
-
-        const mustDoLabel = currentLang === 'es' ? '★ Imprescindible' : '★ Must Do';
-        const saveLabel = isSaved
-            ? (currentLang === 'es' ? '♥ Guardado' : '♥ Saved')
-            : (currentLang === 'es' ? '♡ Guardar' : '♡ Save');
-
-        card.innerHTML = `
-            <div class="card-image-wrapper">
-                <img class="card-image" src="${spot.image}" alt="${spot.name}" loading="lazy">
-                <div class="card-image-overlay"></div>
-                ${spot.mustDo ? `<div class="card-badge"><span class="badge-must-do">${mustDoLabel}</span></div>` : ''}
+    byId('spot-count').textContent = filtered.length;
+    syncMapMarkers(filtered);
+    grid.innerHTML = filtered.map(spot => `
+        <article class="spot-card" style="--accent:${categoryColors[spot.category].hex}">
+            <div class="photo"><img src="${spot.image}" alt="" loading="lazy"></div>
+            <div class="spot-text">
+                <span class="category">${icon(pinGlyphs[spot.category])}${category(spot)}</span>
+                <h3><button class="open-card" onclick="openModal(${spot.id})">${spot.name}</button></h3>
+                <p>${local(spot, 'tagline')}</p>
+                <small>${icon('pin')}${spot.location}${spot._distance != null ? ` · ${spot._distance.toFixed(1)} km` : ''}</small>
             </div>
-            <div class="card-body">
-                <div>
-                    <div class="card-category">${spot.category}</div>
-                    <h3 class="card-title">${spot.name}</h3>
-                    <p class="card-desc">${(currentLang === 'es' && spot.description_es) ? spot.description_es : spot.description}</p>
-                </div>
-                <div class="card-footer">
-                    <span class="card-location">📍 ${spot.location} ${distanceHtml}</span>
-                    <button class="save-btn ${isSaved ? 'saved' : ''}" onclick="toggleSave(event, ${spot.id})">
-                        ${saveLabel}
-                    </button>
-                </div>
-            </div>
-        `;
+            <button class="save-btn round-btn" data-save="${spot.id}" onclick="toggleSave(${spot.id})"></button>
+        </article>`).join('') || `<div class="empty">
+        <p>${currentFilter === 'Saved' && !savedSpots.size ? tr(es.emptyRoute, 'Tap a heart to save a place here.') : tr('No hay lugares que coincidan con tu búsqueda.', 'No places match your search.')}</p>
+        <button class="btn" onclick="clearSearch()">${tr('Ver todos', 'Show all')}</button></div>`;
+    updateSaveButtons();
+}
 
-        grid.appendChild(card);
-        requestAnimationFrame(() => {
-            setTimeout(() => card.classList.add('visible'), index * 60);
-        });
+function clearSearch(key = 'all') {
+    byId('search-input').value = '';
+    setFilter(key);
+}
+
+function updateSaveButtons() {
+    byId('saved-count').textContent = savedSpots.size;
+    document.querySelectorAll('[data-save]').forEach(btn => {
+        const id = Number(btn.dataset.save);
+        const saved = savedSpots.has(id);
+        const action = saved ? tr('Quitar de mi ruta', 'Remove from route') : tr('Guardar en mi ruta', 'Save to route');
+        btn.setAttribute('aria-pressed', saved);
+        btn.title = action;
+        btn.setAttribute('aria-label', `${action} · ${spotById(id).name}`);
+        btn.innerHTML = icon('heart') + (btn.classList.contains('btn') ? action : '');
     });
 }
 
-// ===== SAVE FUNCTIONALITY =====
-function toggleSave(e, id) {
-    e.stopPropagation();
+function toggleSave(id) {
     if (savedSpots.has(id)) savedSpots.delete(id);
     else savedSpots.add(id);
-    updateSavedCount();
-    renderCards();
-    renderItinerary();
-    drawRoute();
-}
-
-function updateSavedCount() {
-    const el = document.getElementById('saved-count');
-    if (el) el.textContent = savedSpots.size;
-}
-
-// ===== ITINERARY BUILDER =====
-function initItinerary() {
-    renderItinerary();
-}
-
-function renderItinerary() {
-    const container = document.getElementById('itinerary-list');
-    const emptyState = document.getElementById('itinerary-empty');
-    const content = document.getElementById('itinerary-content');
-    if (!container) return;
-
-    const savedArr = spots.filter(s => savedSpots.has(s.id));
-
-    if (savedArr.length === 0) {
-        if (emptyState) emptyState.style.display = 'block';
-        if (content) content.style.display = 'none';
-        return;
+    writeSetting('route', [...savedSpots]);
+    if (currentFilter === 'Saved') renderCards();
+    else {
+        updateSaveButtons();
+        drawRoute();
     }
-
-    if (emptyState) emptyState.style.display = 'none';
-    if (content) content.style.display = 'block';
-
-    container.innerHTML = '';
-    savedArr.forEach((spot, idx) => {
-        const item = document.createElement('div');
-        item.className = 'itinerary-item';
-        item.draggable = true;
-        item.dataset.id = spot.id;
-
-        const color = categoryColors[spot.category]?.hex || '#888';
-        item.innerHTML = `
-            <div class="itinerary-number">${idx + 1}</div>
-            <div class="itinerary-info">
-                <div class="itinerary-name">${spot.name}</div>
-                <div class="itinerary-cat" style="color:${color}">${spot.category} · ${spot.location}</div>
-            </div>
-            <div class="itinerary-actions">
-                <button class="itinerary-up" onclick="moveItinerary(${spot.id}, -1)" title="Move up">▲</button>
-                <button class="itinerary-down" onclick="moveItinerary(${spot.id}, 1)" title="Move down">▼</button>
-                <button class="itinerary-remove" onclick="toggleSave(event, ${spot.id})" title="Remove">✕</button>
-            </div>
-        `;
-
-        // Drag events
-        item.addEventListener('dragstart', handleDragStart);
-        item.addEventListener('dragover', handleDragOver);
-        item.addEventListener('drop', handleDrop);
-        item.addEventListener('dragend', handleDragEnd);
-
-        container.appendChild(item);
-    });
-
-    // Update route on map
-    drawRoute();
-}
-
-let dragSrcId = null;
-
-function handleDragStart(e) {
-    dragSrcId = parseInt(this.dataset.id);
-    this.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-}
-
-function handleDragOver(e) {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-    this.classList.add('drag-over');
-}
-
-function handleDrop(e) {
-    e.preventDefault();
-    this.classList.remove('drag-over');
-    const dropId = parseInt(this.dataset.id);
-    if (dragSrcId === dropId) return;
-
-    // Reorder savedSpots
-    const arr = [...savedSpots];
-    const fromIdx = arr.indexOf(dragSrcId);
-    const toIdx = arr.indexOf(dropId);
-    arr.splice(fromIdx, 1);
-    arr.splice(toIdx, 0, dragSrcId);
-    savedSpots = new Set(arr);
     renderItinerary();
 }
 
-function handleDragEnd() {
-    this.classList.remove('dragging');
-    document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+// Persist the chosen order independently of search and geolocation sorting.
+function renderItinerary() {
+    byId('itinerary-empty').hidden = savedSpots.size > 0;
+    byId('itinerary-content').hidden = !savedSpots.size;
+    const list = byId('itinerary-list');
+    list.innerHTML = [...savedSpots].map((id, i) => {
+        const s = spotById(id);
+        return `<article draggable="true" data-index="${i}">
+            <b class="step">${i+1}</b>
+            <img src="${s.image}" alt="" draggable="false" loading="lazy">
+            <div><button class="stop" onclick="openModal(${id})">${s.name}</button>
+            <small>${category(s)} · ${s.location}</small></div>
+            <button class="move" onclick="moveStop(${i},${i-1})" title="${tr('Subir','Move up')}" ${i ? '' : 'disabled'}>${icon('up')}</button>
+            <button class="move" onclick="moveStop(${i},${i+1})" title="${tr('Bajar','Move down')}" ${i === savedSpots.size-1 ? 'disabled' : ''}>${icon('down')}</button>
+            <button class="remove" onclick="toggleSave(${id})" title="${tr('Quitar','Remove')}">${icon('close')}</button>
+        </article>`;
+    }).join('');
+    list.querySelectorAll('article').forEach(row => {
+        row.ondragstart = e => e.dataTransfer.setData('application/x-stop', row.dataset.index);
+        row.ondragover = e => e.preventDefault();
+        row.ondrop = e => {
+            e.preventDefault();
+            const from = e.dataTransfer.getData('application/x-stop');
+            if (from !== '') moveStop(Number(from), Number(row.dataset.index));
+        };
+    });
 }
 
-function moveItinerary(id, direction) {
-    const arr = [...savedSpots];
-    const idx = arr.indexOf(id);
-    const newIdx = idx + direction;
-    if (newIdx < 0 || newIdx >= arr.length) return;
-    [arr[idx], arr[newIdx]] = [arr[newIdx], arr[idx]];
-    savedSpots = new Set(arr);
+function moveStop(from, to) {
+    const order = [...savedSpots];
+    if (!order[from] || !order[to] || from === to) return;
+    order.splice(to, 0, order.splice(from, 1)[0]);
+    savedSpots = new Set(order);
+    writeSetting('route', order);
     renderItinerary();
-    drawRoute();
+    if (currentFilter === 'Saved') renderCards();
+    else drawRoute();
 }
 
-// ===== CHARTS =====
-function renderCharts() {
-    renderVibeChart();
-    renderCategoryChart();
-}
-
-function renderVibeChart() {
-    const ctx = document.getElementById('vibeChart');
-    if (!ctx) return;
-
-    const scatterData = spots.map(spot => ({
-        x: spot.chaosScore,
-        y: spot.costScore,
-        r: spot.mustDo ? 10 : 7,
-        spotId: spot.id,
-        name: spot.name,
-        category: spot.category
-    }));
-
-    new Chart(ctx, {
-        type: 'bubble',
-        data: {
-            datasets: [{
-                label: 'Spots',
-                data: scatterData,
-                backgroundColor: (c) => categoryColors[c.raw?.category]?.rgba || 'rgba(128,128,128,0.5)',
-                borderColor: '#fff',
-                borderWidth: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                x: {
-                    min: -1, max: 11,
-                    title: { display: true, text: 'Energy  (Chill → Chaotic)', font: { family: 'Inter', size: 11 }, color: '#9A9A9A' },
-                    grid: { color: 'rgba(0,0,0,0.04)' },
-                    ticks: { font: { family: 'Inter', size: 10 }, color: '#9A9A9A' }
-                },
-                y: {
-                    min: 0, max: 10,
-                    title: { display: true, text: 'Price  (Free → High End)', font: { family: 'Inter', size: 11 }, color: '#9A9A9A' },
-                    grid: { color: 'rgba(0,0,0,0.04)' },
-                    ticks: { font: { family: 'Inter', size: 10 }, color: '#9A9A9A' }
-                }
-            },
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    backgroundColor: 'rgba(17,17,17,0.9)',
-                    titleFont: { family: 'Inter', weight: '600' },
-                    bodyFont: { family: 'Inter' },
-                    padding: 12,
-                    cornerRadius: 8,
-                    callbacks: {
-                        label: (c) => `${c.raw.name}  •  ${c.raw.category}`
-                    }
-                }
-            },
-            onClick: (e, elements) => {
-                if (elements.length > 0) {
-                    openModal(scatterData[elements[0].index].spotId);
-                }
-            }
-        }
-    });
-}
-
-function renderCategoryChart() {
-    const ctx = document.getElementById('categoryChart');
-    if (!ctx) return;
-
-    const catCounts = {};
-    spots.forEach(s => catCounts[s.category] = (catCounts[s.category] || 0) + 1);
-
-    new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: Object.keys(catCounts),
-            datasets: [{
-                data: Object.values(catCounts),
-                backgroundColor: Object.keys(catCounts).map(k => categoryColors[k]?.rgba || 'rgba(128,128,128,0.5)'),
-                borderWidth: 0,
-                spacing: 3,
-                borderRadius: 4
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '65%',
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        font: { family: 'Inter', size: 11 },
-                        color: '#6B6B6B',
-                        padding: 16,
-                        usePointStyle: true,
-                        pointStyleWidth: 8
-                    }
-                },
-                tooltip: {
-                    backgroundColor: 'rgba(17,17,17,0.9)',
-                    titleFont: { family: 'Inter', weight: '600' },
-                    bodyFont: { family: 'Inter' },
-                    padding: 12,
-                    cornerRadius: 8
-                }
-            }
-        }
-    });
-}
-
-// ===== MODAL WITH GALLERY =====
-let currentGalleryIndex = 0;
-let currentGalleryImages = [];
-
-// ===== NEARBY SPOTS =====
-const NEARBY_RADIUS_KM = 2.5; // ~15 min walk/ride
-
-function getNearbySpots(spot, limit = 5) {
-    return spots
-        .filter(s => s.id !== spot.id)
-        .map(s => ({
-            ...s,
-            dist: haversine(spot.lat, spot.lng, s.lat, s.lng)
-        }))
-        .filter(s => s.dist <= NEARBY_RADIUS_KM)
-        .sort((a, b) => a.dist - b.dist)
-        .slice(0, limit);
+// Native dialog handles focus, escape and returning to the opener.
+let gallery = [];
+let slide = 0;
+function changePhoto(delta) {
+    slide = (slide + delta + gallery.length) % gallery.length;
+    byId('gallery-img').src = gallery[slide];
+    byId('photo-count').textContent = `${slide + 1} / ${gallery.length}`;
 }
 
 function openModal(id) {
-    const spot = spots.find(s => s.id === id);
-    if (!spot) return;
-
-    const overlay = document.getElementById('modal-overlay');
-    const body = document.getElementById('modal-body');
-
-    const vibes = spot.vibe.split(',').map(v => `<span class="vibe-tag">${v.trim()}</span>`).join('');
-    const galleryImages = spot.images || [spot.image];
-
-    currentGalleryImages = galleryImages;
-    currentGalleryIndex = 0;
-
-    const galleryDots = galleryImages.length > 1
-        ? `<div class="gallery-dots">${galleryImages.map((_, i) => `<span class="gallery-dot ${i === 0 ? 'active' : ''}" onclick="goToSlide(${i})"></span>`).join('')}</div>`
-        : '';
-
-    const galleryNav = galleryImages.length > 1
-        ? `<button class="gallery-prev" onclick="prevSlide(event)">‹</button><button class="gallery-next" onclick="nextSlide(event)">›</button>`
-        : '';
-
-    const isSaved = savedSpots.has(spot.id);
-    const addLabel = currentLang === 'es' ? '♡ Añadir al Itinerario' : '♡ Add to Itinerary';
-    const savedLabel = currentLang === 'es' ? '♥ Guardado en Itinerario' : '♥ Saved to Itinerary';
-    const saveBtn = `<button class="modal-save-btn ${isSaved ? 'saved' : ''}" onclick="toggleSaveFromModal(${spot.id})">
-        ${isSaved ? savedLabel : addLabel}
-    </button>`;
-
-    // Nearby spots
-    const nearby = getNearbySpots(spot);
-    let nearbyHtml = '';
-    if (nearby.length > 0) {
-        const nearbyTitle = currentLang === 'es' ? '📍 Cerca (< 15 min)' : '📍 Nearby (< 15 min)';
-        const nearbyCards = nearby.map(ns => {
-            const color = categoryColors[ns.category]?.hex || '#888';
-            return `<div class="nearby-card" onclick="openModal(${ns.id})">
-                <img src="${ns.image}" alt="${ns.name}" loading="lazy">
-                <div class="nearby-card-body">
-                    <span class="nearby-card-cat" style="color:${color}">${ns.category}</span>
-                    <span class="nearby-card-name">${ns.name}</span>
-                    <span class="nearby-card-dist">${(ns.dist * 1000).toFixed(0)}m away</span>
-                </div>
-            </div>`;
-        }).join('');
-
-        nearbyHtml = `
-            <div class="modal-nearby">
-                <h4>${nearbyTitle}</h4>
-                <div class="nearby-scroll">${nearbyCards}</div>
-            </div>`;
-    }
-
-    const expLabel = currentLang === 'es' ? 'La Experiencia' : 'The Experience';
-    const tipLabel = currentLang === 'es' ? '⚡ Consejo Insider' : '⚡ Insider Tip';
-    const locLabel = currentLang === 'es' ? 'Ubicación' : 'Location';
-    const gmapsLabel = currentLang === 'es' ? 'Abrir en Google Maps ↗' : 'Open in Google Maps ↗';
-    const detailsLabel = currentLang === 'es' ? 'Ver Detalles →' : 'See Details →';
-
-    body.innerHTML = `
-        <button class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
-        <div class="modal-hero">
-            <div class="gallery-container">
-                <img id="gallery-img" src="${galleryImages[0]}" alt="${spot.name}">
-                ${galleryNav}
-                ${galleryDots}
-            </div>
-            <div class="modal-hero-overlay">
-                <div class="modal-hero-text">
-                    <span class="modal-category">${spot.category}</span>
-                    <h2>${spot.name}</h2>
-                </div>
-            </div>
+    const spot = spotById(id);
+    const dialog = byId('spot-dialog');
+    const nearby = spots.filter(s => s.id !== id)
+        .map(s => ({ ...s, distance: haversine(spot.lat, spot.lng, s.lat, s.lng) }))
+        .filter(s => s.distance <= 2.5)
+        .sort((a,b) => a.distance - b.distance).slice(0, 5);
+    gallery = spot.images || [spot.image];
+    slide = 0;
+    byId('modal-body').innerHTML = `
+        <div class="gallery">
+            <img id="gallery-img" src="${gallery[0]}" alt="${spot.name}">
+            <button class="round-btn close" autofocus onclick="byId('spot-dialog').close()" aria-label="${tr('Cerrar','Close')}">${icon('close')}</button>
+            ${gallery.length > 1 ? `
+            <button class="round-btn prev" onclick="changePhoto(-1)" aria-label="${tr('Anterior','Previous')}">${icon('left')}</button>
+            <button class="round-btn next" onclick="changePhoto(1)" aria-label="${tr('Siguiente','Next')}">${icon('right')}</button>
+            <span id="photo-count">1 / ${gallery.length}</span>` : ''}
         </div>
-        <div class="modal-details">
-            ${saveBtn}
-            <p class="modal-tagline">"${(currentLang === 'es' && spot.tagline_es) ? spot.tagline_es : spot.tagline}"</p>
-            <div class="modal-grid">
-                <div class="modal-info">
-                    <h4>${expLabel}</h4>
-                    <p>${(currentLang === 'es' && spot.description_es) ? spot.description_es : spot.description}</p>
-                    <div class="modal-vibe-tags">${vibes}</div>
-                </div>
-                <div class="modal-tip">
-                    <h4>${tipLabel}</h4>
-                    <p>${(currentLang === 'es' && spot.insiderTip_es) ? spot.insiderTip_es : spot.insiderTip}</p>
-                </div>
+        <div class="details">
+            <div class="eyebrow">${category(spot)} ${spot.mustDo ? tr(' · ★ Destacado', ' · ★ Highlight') : ''}</div>
+            <h2 id="spot-title">${spot.name}</h2>
+            <small>${icon('pin')}${spot.location}</small>
+            <p>${local(spot, 'description')}</p>
+            <div class="tip"><strong>${tr('Apuntes personales', 'Personal notes')}</strong> ${local(spot, 'insiderTip')}</div>
+            <div class="actions">
+                <button class="btn" data-save="${id}" onclick="toggleSave(${id})"></button>
+                <a class="btn primary" href="${spot.mapLink}" target="_blank" rel="noopener">Google Maps ${icon('arrow')}</a>
             </div>
-            <div class="modal-location-bar">
-                <div class="modal-location-text">
-                    <h4>${locLabel}</h4>
-                    <p>📍 ${spot.location}</p>
-                </div>
-                <a href="${spot.mapLink}" target="_blank" rel="noopener" class="btn-map">
-                    ${gmapsLabel}
-                </a>
-            </div>
-            ${nearbyHtml}
-        </div>
-    `;
-
-    overlay.style.display = 'flex';
-    requestAnimationFrame(() => {
-        overlay.classList.add('showing');
-    });
-    document.body.style.overflow = 'hidden';
+            ${spot.article ? `<a class="article-link" href="${spot.article}" target="_blank" rel="noopener">${tr('Fotos y reseña de Austin Bush', 'Photos and review by Austin Bush')} ${icon('arrow')}</a>` : ''}
+            ${nearby.length ? `<h3>${tr('Lugares cercanos', 'Nearby places')}</h3>
+            <div class="nearby">${nearby.map(n => `
+                <button onclick="openModal(${n.id})">
+                    <img src="${n.image}" alt="" loading="lazy">${n.name}<small>${Math.round(n.distance * 1000)} m</small>
+                </button>`).join('')}</div>` : ''}
+        </div>`;
+    updateSaveButtons();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    dialog.querySelector('.close').focus({ preventScroll: true });
 }
 
-function toggleSaveFromModal(id) {
-    if (savedSpots.has(id)) savedSpots.delete(id);
-    else savedSpots.add(id);
-    updateSavedCount();
-    renderCards();
-    renderItinerary();
-    drawRoute();
-    // Update button in modal
-    const btn = document.querySelector('.modal-save-btn');
-    if (btn) {
-        const isSaved = savedSpots.has(id);
-        const addLabel = currentLang === 'es' ? '♡ Añadir al Itinerario' : '♡ Add to Itinerary';
-        const savedLabel = currentLang === 'es' ? '♥ Guardado en Itinerario' : '♥ Saved to Itinerary';
-        btn.className = `modal-save-btn ${isSaved ? 'saved' : ''}`;
-        btn.innerHTML = isSaved ? savedLabel : addLabel;
-    }
+function renderTips() {
+    byId('tips-grid').innerHTML = TIPS.map((tip, i) => `
+        <article><h2><span>0${i+1}</span>${local(tip, 'title')}</h2>
+        ${local(tip, 'items').map(content => `<p>${content}</p>`).join('')}</article>
+    `).join('');
 }
 
-function prevSlide(e) {
-    e.stopPropagation();
-    currentGalleryIndex = (currentGalleryIndex - 1 + currentGalleryImages.length) % currentGalleryImages.length;
-    updateGallery();
-}
-
-function nextSlide(e) {
-    e.stopPropagation();
-    currentGalleryIndex = (currentGalleryIndex + 1) % currentGalleryImages.length;
-    updateGallery();
-}
-
-function goToSlide(idx) {
-    currentGalleryIndex = idx;
-    updateGallery();
-}
-
-function updateGallery() {
-    const img = document.getElementById('gallery-img');
-    if (img) {
-        img.style.opacity = '0';
-        setTimeout(() => {
-            img.src = currentGalleryImages[currentGalleryIndex];
-            img.style.opacity = '1';
-        }, 200);
-    }
-    document.querySelectorAll('.gallery-dot').forEach((dot, i) => {
-        dot.classList.toggle('active', i === currentGalleryIndex);
-    });
-}
-
-function closeModal() {
-    const overlay = document.getElementById('modal-overlay');
-    overlay.classList.remove('showing');
-    setTimeout(() => {
-        overlay.style.display = 'none';
-        document.body.style.overflow = '';
-    }, 300);
-}
-
-// Close modal on overlay click or Escape
-document.addEventListener('DOMContentLoaded', () => {
-    const overlay = document.getElementById('modal-overlay');
-    if (overlay) {
-        overlay.addEventListener('click', (e) => {
-            if (e.target.id === 'modal-overlay') closeModal();
-        });
-    }
-});
-
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeModal();
-    if (e.key === 'ArrowLeft') { prevSlide(e); }
-    if (e.key === 'ArrowRight') { nextSlide(e); }
-});
-
-// ===== SCROLL ANIMATIONS =====
-function initScrollAnimations() {
-    const observer = new IntersectionObserver(
-        (entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('visible');
-                }
-            });
-        },
-        { threshold: 0.1, rootMargin: '0px 0px -50px 0px' }
-    );
-
-    document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
-}
-
-// ===== UTILITY =====
-function scrollToSection(id) {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
-}
-
-// ===== INTERNATIONALIZATION (i18n) =====
-let currentLang = 'en';
-
-const translations = {
-    es: {
-        // Navbar
-        subtitle: 'Guía Personal',
-        navMap: 'Mapa',
-        navDirectory: 'Directorio',
-        navItinerary: 'Itinerario',
-        navTips: 'Consejos',
-        navData: 'Datos',
-        navFood: 'Comida',
-        nearMe: 'Cerca',
-        saved: 'Guardados',
-        scroll: 'Desplázate',
-
-        // Hero
-        heroLabel: 'Una Guía Personal de la Ciudad',
-        heroTitle: 'Bienvenido a <em>Mi</em> Bangkok',
-        heroDesc: 'Bangkok es mi segunda casa. Viví aquí durante años y me enamoré completamente de esta ciudad — el caos, la comida, la gente, los rincones escondidos. Estos son MIS sitios, los que sigo visitando y compartiendo con amigos cuando vienen. Piensa en esto como si te estuviera paseando por la ciudad.',
-        heroQuote: '"Si tienes alguna duda o quieres una recomendación concreta, pregúntame sin problema. Siempre encantado de ayudar. ¡Disfruta del caos!" — Pablo',
-        heroExploreMap: 'Explorar el Mapa',
-        heroBrowseList: 'Ver el Listado',
-
-        // Map section
-        mapLabel: 'Interactivo',
-        mapTitle: 'Explorador Visual',
-        mapSubtitle: 'Haz clic en cualquier pin para ver fotos y detalles. Guarda sitios para crear una ruta.',
-
-        // Directory
-        dirLabel: 'Selección',
-        dirTitle: 'El Directorio',
-        dirSubtitle: 'Busca o filtra mis recomendaciones.',
-        searchPlaceholder: 'Busca por nombre, zona, categoría o ambiente...',
-
-        // Itinerary
-        itinLabel: 'Planificador',
-        itinTitle: 'Mi Itinerario',
-        itinSubtitle: 'Arrastra y reordena tus sitios guardados para crear tu día perfecto.',
-        itinEmpty: '¡Aún no has guardado nada! Explora el directorio y haz clic en <strong>♡ Guardar</strong> para empezar a montar tu itinerario.',
-        itinHint: '💡 Arrastra los elementos para reordenar. Tu ruta se muestra en el mapa.',
-
-        // Tips section
-        tipsLabel: 'Práctico',
-        tipsTitle: 'Consejos Personales',
-        tipsSubtitle: 'Lo que aprendí viviendo aquí durante años. Sin rodeos.',
-
-        // Tip: Arrival
-        tipArrivalTitle: 'Llegada: SIM y Transporte',
-        tipArrival1: '<strong>Compra una SIM (AIS o TrueMove) en el aeropuerto</strong> nada más aterrizar. No esperes a llegar a la ciudad.',
-        tipArrival2: 'Con datos móviles puedes pedir un <strong>Grab o Bolt</strong> directamente. Te saltas las colas de taxis, las estafas del "taxímetro roto" y el estrés de explicar direcciones.',
-
-        // Tip: Apps
-        tipAppsTitle: 'Apps Imprescindibles',
-        tipAppsIzi: '<strong>izi.TRAVEL</strong> — Cámbiala a español en ajustes. El contenido en español para Bangkok incluye una serie de paseos a pie por barrios emblemáticos, creados por mis alumnos de la universidad: audioguías con historia, anécdotas e información local. Están sorprendentemente bien y son muy completos — la narración puede flojear un poco en algunos momentos, pero los textos y la información son muy sólidos. Como llevar un guía gratis.',
-        tipAppsGrab: '<strong>Grab y Bolt</strong> — El Uber del sudeste asiático. Bolt suele ser más barato; Grab tiene más conductores. Instala los dos.',
-
-        // Tip: Transport
-        tipTransportTitle: 'Cómo Moverse',
-        tipTransport1: '<strong>Taxis:</strong> Exige siempre "Meter, please." Si dicen que está roto u ofrecen precio fijo (normalmente el doble), bájate inmediatamente. No negocies.',
-        tipTransport2: '<strong>Motos taxi (GrabBike):</strong> El tráfico de Bangkok es infame. La moto es la única forma de cruzar la ciudad en hora punta. Da miedo al principio pero es seguro, baratísimo y eficaz. Dos personas = pide dos motos.',
-        tipTransport3: '<strong>Autobuses:</strong> No. 3 horas para 5 km a 40°C. No merece la pena.',
-        tipTransport4: '<strong>Barcos:</strong> Usa los de Bandera Naranja (~16 THB). Los de Bandera Azul son para turistas — misma ruta, 5× el precio.',
-        tipTransport5: '<strong>Tuk-tuks:</strong> Buenos para fotos, malos para transporte. Calor, ruido y precio inflado. Si quieres probar uno, negocia duro antes de subirte.',
-
-        // Tip: Food
-        tipFoodTitle: 'Comida, Bebida y 7-Eleven',
-        tipFood1: '<strong>El hielo es seguro.</strong> Se produce industrialmente. Los locales lo usan a diario y nunca tuve problemas.',
-        tipFood2: '<strong>El agua del grifo NO es segura.</strong> Bebe siempre embotellada.',
-        tipFood3: '<strong>7-Eleven</strong> está en cada esquina y es esencial: aire acondicionado para recuperarte del calor, sándwiches tostados (jamón y queso, croissant) que te calientan al momento — sorprendentemente buenos, baratos y un salvavidas por la noche — además de café decente.',
-        tipFood4: '<strong>Cubiertos:</strong> Cuchara (mano derecha) y tenedor (mano izquierda). El tenedor solo empuja la comida hacia la cuchara. Los palillos son solo para sopas de fideos.',
-
-        // Tip: Money
-        tipMoneyTitle: 'Dinero y Estafas',
-        tipMoney1: '<strong>Lleva efectivo.</strong> Las tarjetas funcionan en centros comerciales, pero necesitas efectivo para comida callejera, tiendas locales y transporte.',
-        tipMoney2: '<strong>"El Gran Palacio está cerrado":</strong> Si un local simpático te dice en la calle que un templo o el Palacio está cerrado por ceremonia/limpieza/festivo, es mentira. Quieren meterte en un tuk-tuk y llevarte a una tienda de trajes o gemas. Ignóralos y sigue andando.',
-
-        // Tip: Culture
-        tipCultureTitle: 'Cultura y Ley',
-        tipCulture1: '<strong>Templos:</strong> Código de vestimenta estricto. Hombros y rodillas cubiertos. Lleva un pañuelo o pareo en la mochila por si acaso.',
-        tipCulture2: '<strong>Cabeza:</strong> La parte más sagrada del cuerpo. Nunca toques la cabeza de nadie, ni siquiera la de los niños.',
-        tipCulture3: '<strong>Pies:</strong> La parte más baja. Nunca apuntes con los pies a una persona o una estatua de Buda. No pongas los pies en las sillas.',
-        tipCulture4: '<strong>La Familia Real:</strong> Sin bromas. Las leyes de lesa majestad son estrictas. No critiques al Rey ni a la monarquía, ni siquiera online. No pises monedas ni billetes si se caen — llevan la imagen del Rey.',
-        tipCulture5: '<strong>Vapear:</strong> Ilegal. La policía puede multarte fuerte o amenazar con cárcel para sacarte un soborno. Deja el vaper en casa.',
-        tipCulture6: '<strong>Cannabis:</strong> Actualmente legal, pero fumar en espacios públicos puede acarrear multa. Úsalo solo en zonas designadas.',
-
-        // Tip: Misc
-        tipMiscTitle: 'Varios',
-        tipMisc1: '<strong>Mosquitos:</strong> El dengue es real. No traigas repelente de casa — no funciona aquí. Ve a un 7-Eleven y compra el bote rosa o naranja de Soffell. Huele bien (citronela o floral) y realmente funciona en el trópico.',
-        tipMisc2: '<strong>Lluvia:</strong> Cuando diluvia, olvídate del paraguas (inútil en tormenta tropical). Compra un chubasquero de plástico barato en el 7-Eleven.',
-
-        // Data section
-        dataLabel: 'Datos',
-        dataTitle: 'Matriz de Ambiente y Presupuesto',
-        dataSubtitle: '¿Dónde encaja cada sitio en la escala de caos vs. coste?',
-        chartEnergy: 'Energía vs. Precio',
-        chartCategory: 'Desglose por Categoría',
-
-        // Food section
-        foodLabel: 'Culinario',
-        foodTitle: 'Guía de Comida Tailandesa',
-        foodSubtitle: 'Platos regionales, nivel de picante y dónde probarlos en Bangkok.',
-        foodCentralTitle: '🇹🇭 Cocina Thai Central',
-        foodCentralDesc: 'La más conocida internacionalmente. Equilibra dulce, ácido, salado y picante. Bangkok es su epicentro.',
-        foodIsaanTitle: '🔥 Cocina Isaan (Noreste)',
-        foodIsaanDesc: 'Sabores intensos, crudos y fermentados. Carnes a la brasa, arroz glutinoso y pescado fermentado. No apta para cobardes.',
-        foodNorthTitle: '🏔️ Cocina del Norte',
-        foodNorthDesc: 'Suave, terrosa, rústica. Influencias de Birmania y Laos. Menos picante, más herbal. Comida reconfortante.',
-        foodSouthTitle: '🌊 Cocina del Sur',
-        foodSouthDesc: 'La región más picante. Cúrcuma, mariscos e intensidad sin disculpas. Influencias malasias e indias.',
-        foodDessertTitle: '🍮 Postres Tailandeses (Khanom)',
-        foodDessertDesc: 'Coco, pandán, azúcar de palma, arroz glutinoso — los dulces tailandeses son un arte. En mercados y puestos callejeros.',
-        spiceLegendTitle: 'Escala de Picante',
-
-        // Footer
-        footerBrand: 'La Guía de Pablo para Bangkok',
-        footerText: 'Hecha con cariño. ¡Buen viaje!',
-
-        // Cards & filters (used in JS rendering)
-        filterAll: 'Todos',
-        filterNightlife: 'Vida Nocturna',
-        filterRelax: 'Relax',
-        filterParks: 'Parques',
-        filterClassics: 'Clásicos',
-        filterFood: 'Comida y Mercados',
-        filterRooftops: 'Azoteas',
-        filterSaved: '♥ Guardados',
-        mustDo: '★ Imprescindible',
-        save: '♡ Guardar',
-        savedBtn: '♥ Guardado',
-        seeDetails: 'Ver Detalles →',
-        noSpotsFound: 'No se encontraron sitios.',
-
-        // Modal
-        theExperience: 'La Experiencia',
-        insiderTip: '⚡ Consejo Insider',
-        location: 'Ubicación',
-        openGMaps: 'Abrir en Google Maps ↗',
-        addToItinerary: '♡ Añadir al Itinerario',
-        savedToItinerary: '♥ Guardado en Itinerario',
-        nearby: '📍 Cerca (< 15 min)',
-        awayMeters: 'm'
-    }
+const regions = {
+    all: ['Todos', 'All'], central: ['Centro', 'Central'], isaan: ['Isaan', 'Isaan'],
+    north: ['Norte', 'North'], south: ['Sur', 'South'], dessert: ['Postres', 'Desserts']
 };
 
-function toggleLanguage() {
-    currentLang = currentLang === 'en' ? 'es' : 'en';
-    const label = document.getElementById('lang-label');
-    const toggle = document.getElementById('lang-toggle');
-    if (label) label.textContent = currentLang === 'en' ? 'ES' : 'EN';
-    if (toggle) toggle.title = currentLang === 'en' ? 'Cambiar a Español' : 'Switch to English';
-    applyTranslations();
-    renderFilters();
-    renderCards();
-    renderItinerary();
+const regionNotes = {
+    central: ['En la cocina del centro de Tailandia se suelen combinar sabores dulces, ácidos, salados y picantes.', 'Central Thai cooking often combines sweet, sour, salty and spicy flavors.'],
+    isaan: ['En el noreste, prueba el pollo a la brasa con arroz glutinoso y una ensalada de papaya para compartir.', 'In the northeast, try grilled chicken with sticky rice and a papaya salad to share.'],
+    north: ['Dos especialidades del norte son el khao soi y la salchicha a la brasa con hierbas aromáticas.', 'Two northern specialties are khao soi and grilled sausage with fresh herbs.'],
+    south: ['Muchos curris del sur llevan cúrcuma y bastante chile. Si prefieres algo suave, pregunta antes de pedir.', 'Many southern curries use turmeric and plenty of chili. If you prefer a milder dish, ask before ordering.'],
+    dessert: ['En los mercados encontrarás dulces de coco, pandán y azúcar de palma.', 'At the markets, look for sweets made with coconut, pandan and palm sugar.']
+};
+
+function renderFoodFilters() {
+    const heat = byId('heat');
+    const value = heat.value;
+    const levels = tr(['Nivel de picante', 'Sin picante', 'Suave (1–2)', 'Picante (3)', 'Muy picante (4–5)'],
+        ['All heat levels', 'No chili', 'Mild (1–2)', 'Hot (3)', 'Very hot (4–5)']);
+    heat.innerHTML = levels.map((label, index) => `<option value="${index}">${label}</option>`).join('');
+    heat.value = value || '0';
+    heat.setAttribute('aria-label', tr('Filtrar por picante', 'Filter by spice level'));
+    byId('regions').innerHTML = Object.entries(regions).map(([key, label]) =>
+        `<button class="filter-btn" data-region="${key}" aria-pressed="${key === region}">${tr(...label)}</button>`).join('');
 }
 
-function t(key) {
-    if (currentLang === 'en') return null;
-    return translations[currentLang]?.[key] || null;
+function dishLocations(dish) {
+    const places = dish.recommendations || [dish];
+    return places.map(place => {
+        const name = local(place, 'where') || spotById(place.spotId).name;
+        const link = place.spotId ? `<button class="place-link" onclick="openModal(${place.spotId})">${name}</button>` : name;
+        return `<small>${icon('pin')}${link}</small>`;
+    }).join('');
 }
 
-function applyTranslations() {
-    // Text content translations
-    document.querySelectorAll('[data-i18n]').forEach(el => {
-        const key = el.getAttribute('data-i18n');
-        if (currentLang === 'en') {
-            if (el._originalText !== undefined) el.textContent = el._originalText;
-        } else {
-            if (el._originalText === undefined) el._originalText = el.textContent;
-            const translated = t(key);
-            if (translated) el.textContent = translated;
+function renderFood() {
+    byId('region-note').hidden = region === 'all';
+    if (regionNotes[region]) byId('region-note').textContent = tr(...regionNotes[region]);
+    const spiceLevels = [[0,1,2,3,4,5], [0], [1,2], [3], [4,5]][byId('heat').value];
+    const filtered = DISHES.filter(d => (region === 'all' || region === d.region) && spiceLevels.includes(d.spice));
+    byId('dishes').innerHTML = filtered.map(d => `
+        <article class="dish">
+            <div class="photo">
+                <img src="${d.image}" alt="${d.name}" loading="lazy" width="768" height="512">
+                <span class="spice" aria-label="${tr('Picante', 'Spice')} ${d.spice}/5">${icon('chili')} ${d.spice}/5</span>
+            </div>
+            <div class="dish-text">
+                <div class="eyebrow">${tr(...regions[d.region])}</div>
+                <h2>${d.name}</h2>
+                <p>${local(d,'desc')}</p>
+                <div class="dish-locations">${dishLocations(d)}</div>
+            </div>
+        </article>`).join('') || `<div class="empty"><p>${tr('No hay platos que coincidan con los filtros que has elegido.', 'No dishes match these filters.')}</p>
+        <button class="btn" onclick="byId('heat').value = 0; renderFood()">${tr('Quitar filtro de picante','Clear spice filter')}</button></div>`;
+}
+
+function renderCharts() {
+    if (!window.Chart) return;
+    Chart.defaults.font.family = 'DM Sans, sans-serif';
+    Chart.defaults.color = '#343333';
+    ['vibeChart','categoryChart'].forEach(id => Chart.getChart(id)?.destroy());
+    const points = spots.map(s => ({x: s.chaosScore, y: s.costScore, r: s.mustDo ? 10 : 7, spot: s}));
+    const axis = text => ({min: -1, max: 11, title: { display: true, text }, ticks: { stepSize: 1, callback: v => v >= 0 && v <= 10 ? v : '' }});
+    new Chart(byId('vibeChart'), {
+        type: 'bubble',
+        data: {datasets: [{
+            data: points, backgroundColor: spots.map(s => categoryColors[s.category].hex),
+            borderColor: '#1a1918', borderWidth: 1.5
+        }]},
+        options: {
+            maintainAspectRatio: false,
+            scales: { x: axis(tr('Ambiente · de tranquilo a animado', 'Atmosphere · quiet to lively')), y: axis(tr('Precio · de gratis a caro', 'Price · free to expensive')) },
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw.spot.name } } },
+            onClick: (_, hits) => { if (hits.length) openModal(points[hits[0].index].spot.id); }
         }
     });
-
-    // HTML content translations
-    document.querySelectorAll('[data-i18n-html]').forEach(el => {
-        const key = el.getAttribute('data-i18n-html');
-        if (currentLang === 'en') {
-            if (el._originalHTML !== undefined) el.innerHTML = el._originalHTML;
-        } else {
-            if (el._originalHTML === undefined) el._originalHTML = el.innerHTML;
-            const translated = t(key);
-            if (translated) el.innerHTML = translated;
-        }
-    });
-
-    // Placeholder translations
-    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
-        const key = el.getAttribute('data-i18n-placeholder');
-        if (currentLang === 'en') {
-            if (el._originalPlaceholder !== undefined) el.placeholder = el._originalPlaceholder;
-        } else {
-            if (el._originalPlaceholder === undefined) el._originalPlaceholder = el.placeholder;
-            const translated = t(key);
-            if (translated) el.placeholder = translated;
-        }
+    const keys = Object.keys(categoryColors);
+    new Chart(byId('categoryChart'), {
+        type: 'doughnut',
+        data: {labels: keys.map(key => categoryColors[key][currentLang]), datasets: [{
+            data: keys.map(key => spots.filter(s => s.category === key).length),
+            backgroundColor: keys.map(key => categoryColors[key].hex), borderColor: '#1a1918', borderWidth: 2
+        }]},
+        options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
     });
 }
+
+byId('spot-dialog').addEventListener('click', e => {
+    if (e.target === byId('spot-dialog')) e.target.close();
+});
+byId('spot-dialog').addEventListener('close', () => {
+    if (!byId('spot-dialog').open && location.hash.startsWith('#lugar-')) {
+        history.replaceState(null, '', '#explorer');
+    }
+});
+byId('spot-dialog').addEventListener('keydown', e => {
+    if (gallery.length > 1 && ['ArrowLeft', 'ArrowRight'].includes(e.key)) changePhoto(e.key === 'ArrowLeft' ? -1 : 1);
+});
+byId('language').onchange = e => {
+    currentLang = e.target.value;
+    writeSetting('language', currentLang);
+    translate();
+};
+byId('filter-container').onclick = e => {
+    const btn = e.target.closest('[data-filter]');
+    if (btn) setFilter(btn.dataset.filter);
+};
+byId('search-input').oninput = renderCards;
+smallScreen.addEventListener('change', updateSearchLabel);
+byId('regions').onclick = e => {
+    const button = e.target.closest('[data-region]');
+    if (!button) return;
+    region = button.dataset.region;
+    byId('regions').querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', btn === button));
+    renderFood();
+};
+byId('heat').onchange = renderFood;
+byId('random').onclick = () => openModal(spots[Math.floor(Math.random() * spots.length)].id);
+byId('show-route').onclick = () => {
+    history.pushState(null, '', '#map-section');
+    navigate();
+    clearSearch('Saved');
+};
+document.querySelectorAll('a[href^="#"]').forEach(link => link.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+    navigate();
+}));
+window.addEventListener('hashchange', navigate);
+
+translate();
+navigate();
